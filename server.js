@@ -24,7 +24,15 @@ CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, t INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS reps_day ON reps (day, ex);
 CREATE INDEX IF NOT EXISTS points_day ON points (day);
 `);
+for (const col of ['referred_by INTEGER', 'ref_rewarded INTEGER NOT NULL DEFAULT 0']) { try { db.exec('ALTER TABLE users ADD COLUMN ' + col); } catch (e) {} }
+db.exec('CREATE TABLE IF NOT EXISTS gifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, xp INTEGER NOT NULL, text TEXT NOT NULL)');
 const q = {
+  setRef: db.prepare('UPDATE users SET referred_by = ? WHERE id = ?'),
+  refDone: db.prepare('UPDATE users SET ref_rewarded = 1 WHERE id = ?'),
+  invited: db.prepare('SELECT COUNT(*) n FROM users WHERE referred_by = ? AND ref_rewarded = 1'),
+  gift: db.prepare('INSERT INTO gifts (user_id, xp, text) VALUES (?, ?, ?)'),
+  gifts: db.prepare('SELECT id, xp, text FROM gifts WHERE user_id = ?'),
+  delGifts: db.prepare('DELETE FROM gifts WHERE user_id = ?'),
   user: db.prepare('SELECT * FROM users WHERE id = ?'),
   count: db.prepare('SELECT COUNT(*) n FROM users'),
   insert: db.prepare('INSERT INTO users (id, name, username, created_at, is_owner) VALUES (?, ?, ?, ?, ?)'),
@@ -61,7 +69,7 @@ function verify(initData) {
   const a = Buffer.from(calc), b = Buffer.from(hash);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   if (Date.now() / 1000 - Number(params.get('auth_date') || 0) > 7 * 86400) return null;
-  try { const u = JSON.parse(params.get('user')); return u && Number.isSafeInteger(u.id) ? u : null; } catch { return null; }
+  try { const u = JSON.parse(params.get('user')); if (!u || !Number.isSafeInteger(u.id)) return null; u.start_param = params.get('start_param') || ''; return u; } catch { return null; }
 }
 function auth(req) {
   let tgUser = verify(req.headers['x-init-data']);
@@ -72,6 +80,9 @@ function auth(req) {
   if (!u) {
     const owner = OWNER_ID != null ? tgUser.id === OWNER_ID : q.count.get().n === 0; // без OWNER_ID владельцем становится первый вошедший
     q.insert.run(tgUser.id, name, tgUser.username || null, Date.now(), owner ? 1 : 0);
+    // приглашение: ссылка вида ?startapp=ref<id пригласившего>
+    const m = /^ref(\d{1,15})$/.exec(tgUser.start_param || (DEV ? String(req.headers['x-dev-ref'] || '') : ''));
+    if (m && Number(m[1]) !== tgUser.id && q.user.get(Number(m[1]))) q.setRef.run(Number(m[1]), tgUser.id);
     u = q.user.get(tgUser.id);
   } else if (u.name !== name) { q.rename.run(name, tgUser.username || null, u.id); u.name = name; }
   if (OWNER_ID != null) u.is_owner = u.id === OWNER_ID ? 1 : 0;
@@ -103,13 +114,14 @@ async function api(req, res, url) {
   if (!BOT_TOKEN && !DEV) return send(res, 503, { error: 'no_bot_token' });
   const me = auth(req);
   if (!me) return send(res, 401, { error: 'auth' });
-  const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, xp: u.xp, streak: u.streak, streakLast: u.streak_last, users: u.is_owner ? q.count.get().n : undefined });
+  const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, xp: u.xp, streak: u.streak, streakLast: u.streak_last, invited: q.invited.get(u.id).n, users: u.is_owner ? q.count.get().n : undefined });
+  const takeGifts = () => { const g = q.gifts.all(me.id); if (g.length) q.delGifts.run(me.id); return g.map((x) => ({ xp: x.xp, text: x.text })); };
 
   if (p === '/api/me' && req.method === 'GET') {
     let state = null; try { state = me.state ? JSON.parse(me.state) : null; } catch {}
     const to = url.searchParams.get('lastTo'), from = url.searchParams.get('lastFrom');
     const league = DAY_RE.test(from || '') && DAY_RE.test(to || '') ? board(me, 'xp', from, to).me : null; // место в прошлой неделе
-    return send(res, 200, { me: pub(me), state, league, bot: BOT_NAME });
+    return send(res, 200, { me: pub(me), state, league, bot: BOT_NAME, gifts: takeGifts() });
   }
   if (p === '/api/state' && req.method === 'PUT') {
     const b = await body(req, 200000);
@@ -131,12 +143,15 @@ async function api(req, res, url) {
       if (xp > 0) {
         q.addPts.run(me.id, day, xp);
         const u = q.user.get(me.id);
+        if (u.referred_by && !u.ref_rewarded) { // друг сделал первый подход: награда обоим
+          q.refDone.run(u.id); q.gift.run(u.referred_by, 200, 'Друг ' + u.name + ' начал тренироваться'); q.gift.run(u.id, 100, 'Бонус за вход по приглашению');
+        }
         let streak = u.streak, last = u.streak_last;
         if (day > last) { streak = last === dayShift(day, -1) ? streak + 1 : 1; last = day; }
         q.bump.run(xp, streak, streak, last, me.id);
       }
     }
-    return send(res, 200, { ok: true, me: pub(q.user.get(me.id)) });
+    return send(res, 200, { ok: true, me: pub(q.user.get(me.id)), gifts: takeGifts() });
   }
   if (p === '/api/board' && req.method === 'GET') {
     const ex = url.searchParams.get('ex') || 'xp', from = url.searchParams.get('from') || '', to = url.searchParams.get('to') || '';

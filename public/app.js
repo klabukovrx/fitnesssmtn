@@ -13,7 +13,7 @@ const isOwner = () => !!(ME && ME.owner);
 async function api(path, opt = {}) {
   const h = { 'content-type': 'application/json' };
   if (tg && tg.initData) h['x-init-data'] = tg.initData;
-  if (DEVU) h['x-dev-user'] = encodeURIComponent(DEVU);
+  if (DEVU) { h['x-dev-user'] = encodeURIComponent(DEVU); const rf = new URLSearchParams(location.search).get('ref'); if (rf) h['x-dev-ref'] = rf; }
   const r = await fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
   if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
   return r.json();
@@ -26,10 +26,21 @@ function logEvent(ex, amount, xp) { outbox.push({ id: Date.now().toString(36) + 
 async function flush() {
   if (sending || !online || !outbox.length) return;
   sending = true; const batch = outbox.slice(0, 50);
-  try { const r = await api('/api/log', { method: 'POST', body: { items: batch } }); outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); if (r.me) setMe(r.me); }
+  try { const r = await api('/api/log', { method: 'POST', body: { items: batch } }); outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); if (r.me) setMe(r.me); takeGifts(r.gifts); }
   catch (e) { if (e.status && e.status < 500 && e.status !== 401) { outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); } }
   sending = false; if (outbox.length && online) setTimeout(flush, 3000);
 }
+function takeGifts(list) { (list || []).forEach((g) => { if (!S.profile || !(g.xp > 0)) return; toast(g.text, '+' + g.xp + ' XP'); grant(Math.min(500, g.xp), 'bonus'); }); if (list && list.length && !run) render(); }
+// Ссылка на приложение с меткой пригласившего. Без имени бота остаётся адрес сайта.
+const appLink = () => (BOT ? 'https://t.me/' + BOT + '?startapp=ref' + (ME && ME.id ? ME.id : '') : location.origin);
+function share(text) {
+  const link = appLink(), u = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
+  haptic('light');
+  try { if (tg && tg.initData && tg.openTelegramLink) { tg.openTelegramLink(u); return; } } catch (e) {}
+  if (navigator.share) navigator.share({ text: text + ' ' + link }).catch(() => {}); else window.open(u, '_blank');
+}
+const INVITE_TEXT = 'Заходи в Кузню: камера сама считает повторения, есть рейтинг и ударный режим. По моей ссылке получишь +100 XP на старте.';
+const inviteCard = () => (online ? '<div class="card"><span class="eyebrow">Друзья</span><p class="small" style="margin:6px 0 10px">Позови друга по своей ссылке. Когда он сделает первый подход, ты получишь 200 XP, а он 100 XP.' + (ME && ME.invited ? ' Уже пришло по твоей ссылке: ' + ME.invited + '.' : '') + '</p><button class="btn fire block" data-a="invite">Пригласить друга</button></div>' : '');
 function setMe(m) { ME = m; try { localStorage.setItem(KEY + '.me', JSON.stringify(m)); } catch (e) {} }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -149,6 +160,7 @@ function boss() {
 const ACH = [
   ['first', '🔥', 'Первая искра', () => S.xp > 0], ['w5', '🗓️', '5 тренировок', () => S.sessions >= 5], ['w25', '🏋️', '25 тренировок', () => S.sessions >= 25],
   ['s3', '⚡', '3 дня подряд', () => S.streak.best >= 3], ['s7', '🌋', 'Неделя огня', () => S.streak.best >= 7], ['s14', '🔥', '14 дней подряд', () => S.streak.best >= 14], ['s30', '☄️', '30 дней подряд', () => S.streak.best >= 30], ['s60', '🌞', '60 дней подряд', () => S.streak.best >= 60], ['s100', '💎', '100 дней подряд', () => S.streak.best >= 100],
+  ['inv1', '🤝', 'Привёл друга', () => !!(ME && ME.invited >= 1)], ['inv3', '📣', 'Трое друзей в деле', () => !!(ME && ME.invited >= 3)],
   ['champ', '🥇', 'Призёр недели', () => Object.keys(S.league || {}).some((k) => S.league[k] <= 3)],
   ['sq100', '🦵', '100 приседаний', () => (S.totals.squat || 0) + (S.totals.goblet || 0) >= 100], ['pu100', '💪', '100 отжиманий', () => (S.totals.pushup || 0) >= 100],
   ['sw200', '🔔', '200 махов', () => (S.totals.swing || 0) >= 200], ['pl600', '🧱', '10 минут планки', () => (S.totals.plank || 0) + (S.totals.sideplank || 0) >= 600],
@@ -281,7 +293,7 @@ function viewRank() {
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
     '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? '<p class="muted">Загружаю…</p>' : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
     (d && d.me ? '<div class="small muted" style="text-align:center">Твоё место: ' + d.me.rank + ' из ' + d.total + '</div>' : d && d.total ? '<div class="small muted" style="text-align:center">Тебя пока нет в этом списке.</div>' : '') +
-    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p>' + (BOT ? '<button class="btn block" data-a="invite">Позвать соперника</button>' : '') + '</div>';
+    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard();
 }
 function viewGym() {
   const p = S.profile;
@@ -307,6 +319,7 @@ function viewHero() {
     '<div class="card"><span class="eyebrow" style="color:var(--fire2)">Внешние мышцы</span>' + skills('out') + '</div>' +
     '<div class="card"><span class="eyebrow" style="color:var(--inner)">Внутренние мышцы</span>' + skills('in') + '</div>' +
     '<div><span class="eyebrow">Достижения ' + Object.keys(S.ach).length + ' из ' + ACH.length + '</span><div class="achs" style="margin-top:8px">' + ACH.map((a) => '<div class="ach' + (S.ach[a[0]] ? ' got' : '') + '"><i>' + a[1] + '</i>' + a[2] + '</div>').join('') + '</div></div>' +
+    '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
     '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
@@ -458,7 +471,7 @@ function loop() {
 }
 
 /* ================= Ход тренировки ================= */
-let run = null, tickT = 0, wake = null;
+let run = null, tickT = 0, wake = null, lastRun = null;
 const panel = $('#camPanel');
 const setHint = (t, bad) => { const el = $('#camHint'); if (el.textContent !== t) el.textContent = t; el.classList.toggle('bad', !!bad); };
 function kbMul(id) { return EX[id].kb ? 1 + S.profile.kb / 40 : 1; }
@@ -557,8 +570,9 @@ function finishRun(complete) {
   if (complete && r.xp > 0) { S.sessions++; if (r.isPlan) today().done = 1; grant(r.isPlan ? 100 : 30, 'done'); r.xp += S.xp - before; }
   const li = lvlInfo(S.xp), mins = Math.max(1, Math.round((Date.now() - r.t0) / 6e4));
   if (r.xp <= 0) return closeCam();
+  lastRun = { xp: r.xp, reps: r.reps, mins, title: r.title };
   if (complete) { fanfare(); say('Тренировка завершена'); }
-  showPanel('<span class="eyebrow">' + esc(r.title) + '</span><h2>' + (complete ? 'Выковано!' : 'Тренировка прервана') + '</h2><div class="stats"><div><b>+' + fmtN(r.xp) + '</b><span>опыта</span></div><div><b>' + r.reps + '</b><span>повторений</span></div><div><b>' + mins + '</b><span>минут</span></div></div><div class="col"><div class="small muted">Уровень ' + li.L + ' · ' + rankOf(li.L) + '</div>' + bar(li.pct, 'gold') + '<p style="max-width:none">' + (complete ? 'В течение часа съешь 25–40 г белка и выпей воды. Серия: ' + S.streak.n + ' дн.' : 'Опыт за сделанные подходы сохранён.') + '</p><button class="btn fire big" data-a="cam-close">Забрать награду</button></div>');
+  showPanel('<span class="eyebrow">' + esc(r.title) + '</span><h2>' + (complete ? 'Выковано!' : 'Тренировка прервана') + '</h2><div class="stats"><div><b>+' + fmtN(r.xp) + '</b><span>опыта</span></div><div><b>' + r.reps + '</b><span>повторений</span></div><div><b>' + mins + '</b><span>минут</span></div></div><div class="col"><div class="small muted">Уровень ' + li.L + ' · ' + rankOf(li.L) + '</div>' + bar(li.pct, 'gold') + '<p style="max-width:none">' + (complete ? 'В течение часа съешь 25–40 г белка и выпей воды. Серия: ' + S.streak.n + ' дн.' : 'Опыт за сделанные подходы сохранён.') + '</p><button class="btn fire big" data-a="cam-close">Забрать награду</button><button class="btn" data-a="share-run">Поделиться результатом</button></div>');
 }
 function closeCam() {
   clearInterval(tickT); if (run) clearInterval(run.cd); run = null; cancelAnimationFrame(raf); camStop(); hidePanel(); camEl.hidden = true;
@@ -608,7 +622,10 @@ document.addEventListener('click', (e) => {
   else if (a === 'cancel-edit') { F = null; render(); }
   else if (a === 'rb-per') { RB.period = b.dataset.v; RB.data = null; render(); }
   else if (a === 'hide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: true } }).then(() => { RB.data = null; render(); }).catch(() => {}); }
-  else if (a === 'invite') { const u = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/' + BOT) + '&text=' + encodeURIComponent('Заходи в Кузню: камера считает повторения, а мы меряемся в рейтинге.'); try { tg.openTelegramLink(u); } catch (e) { window.open(u, '_blank'); } }
+  else if (a === 'invite') share(INVITE_TEXT);
+  else if (a === 'share-rank') { const d = RB.data, nm = (RB_EX.find((x) => x[0] === RB.ex) || [])[1] || '', per = { day: 'за сегодня', week: 'за неделю', month: 'за месяц', all: 'за всё время' }[RB.period]; if (d && d.me) share('Я на ' + d.me.rank + ' месте из ' + d.total + ' в Кузне. ' + nm + (RB.ex === 'streak' ? ': ' + d.me.v + ' дн. подряд' : ' ' + per + ': ' + fmtN(d.me.v)) + '. Попробуй обогнать.'); }
+  else if (a === 'share-hero') { const L = lvlOf(S.xp); share('Мой прогресс в Кузне: уровень ' + L + ' («' + rankOf(L) + '»), ' + fmtN(S.xp) + ' XP, тренировок: ' + S.sessions + ', ударный режим: ' + S.streak.n + ' дн. Присоединяйся.'); }
+  else if (a === 'share-run') { if (lastRun) share('Только что в Кузне: ' + (lastRun.reps ? lastRun.reps + ' повторений, ' : '') + '+' + fmtN(lastRun.xp) + ' XP за ' + lastRun.mins + ' мин (' + lastRun.title + '). Ударный режим: ' + S.streak.n + ' дн. Догоняй.'); }
   else if (a === 'reset') { if (b.dataset.sure) { S = blank(); outbox = []; outSave(); save(); if (online) api('/api/reset', { method: 'POST' }).catch(() => {}); F = null; RB.data = null; render(); } else { b.dataset.sure = 1; b.textContent = 'Точно? Нажми ещё раз'; } }
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'rb-ex') { RB.ex = e.target.value; if (RB.ex === 'streak') RB.period = 'week'; else if (RB.ex !== 'xp' && RB.period === 'all') RB.period = 'month'; RB.data = null; render(); } });
@@ -627,7 +644,7 @@ async function boot() {
     if (r.state && r.state.v === 1 && (r.state.t || 0) > (S.t || 0) && !run) { S = Object.assign(blank(), r.state); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} adopted = true; }
     else if (S.t && (!r.state || S.t > (r.state.t || 0))) pushState();
     if (r.league && r.league.rank <= 3 && S.profile && !(S.league || {})[lw]) { S.league = S.league || {}; S.league[lw] = r.league.rank; const prize = [300, 200, 100][r.league.rank - 1]; toast('Лига недели: ' + r.league.rank + ' место', '+' + prize + ' XP'); grant(prize, 'bonus'); adopted = true; }
-    flush();
+    takeGifts(r.gifts); flush();
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
 }
