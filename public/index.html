@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0E0F13">
+<title>Кузня</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Russo+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<main id="app"></main>
+
+<nav id="tabs" hidden>
+  <button data-tab="today"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>Сегодня</button>
+  <button data-tab="gym"><svg viewBox="0 0 24 24"><path d="M9 3h6l-1 3a6 6 0 1 1-4 0L9 3zm3 6a3 3 0 0 0-3 3h2a1 1 0 0 1 1-1V9z"/></svg>Зал</button>
+  <button data-tab="rank"><svg viewBox="0 0 24 24"><path d="M9 3h6v18H9V3zM2 11h6v10H2V11zm14-3h6v13h-6V8z"/></svg>Рейтинг</button>
+  <button data-tab="plan"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5V3zm3 4v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg>План</button>
+  <button data-tab="hero"><svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1 3-6z"/></svg>Герой</button>
+</nav>
+
+<section id="cam" hidden>
+  <video id="vid" playsinline muted autoplay></video>
+  <canvas id="ovl"></canvas>
+  <div class="cam-shade"></div>
+  <div class="cam-top">
+    <button class="ic" data-a="cam-exit" aria-label="Выйти из тренировки">✕</button>
+    <div class="cam-title"><b id="camTitle"></b><span id="camSub"></span></div>
+    <button class="ic" data-a="cam-flip" aria-label="Сменить камеру">⟲</button>
+  </div>
+  <div id="camHint" class="cam-hint"></div>
+  <div class="cam-hud">
+    <div class="cam-count"><b id="camN">0</b><span id="camTarget"></span></div>
+    <div class="cam-side"><div id="camCombo" class="combo"></div><div id="camXp" class="xp-live">+0 XP</div></div>
+  </div>
+  <div class="gauge"><i id="camGauge"></i></div>
+  <div class="cam-bottom">
+    <button class="btn ghost" id="camPlus" data-a="cam-plus">+1 вручную</button>
+    <button class="btn fire" id="camDone" data-a="cam-done">Завершить подход</button>
+  </div>
+  <div id="camPanel" class="cam-panel" hidden></div>
+</section>
+
+<div id="toasts"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

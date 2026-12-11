@@ -1,0 +1,605 @@
+// Кузня: Telegram Mini App. Счётчик повторений по камере + игровая прокачка + личный план.
+const tg = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData !== undefined ? window.Telegram.WebApp : null;
+const $ = (s) => document.querySelector(s);
+const app = $('#app');
+const TGU = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+const DEVU = new URLSearchParams(location.search).get('dev'); // локальная проверка: ?dev=1:Имя
+const UID = TGU ? TGU.id : DEVU ? DEVU.split(':')[0] : 'local';
+const KEY = 'kuznya.v1.' + UID;
+let ME = null, online = false, BOT = '';
+try { ME = JSON.parse(localStorage.getItem(KEY + '.me') || 'null'); } catch (e) {}
+const isOwner = () => !!(ME && ME.owner);
+async function api(path, opt = {}) {
+  const h = { 'content-type': 'application/json' };
+  if (tg && tg.initData) h['x-init-data'] = tg.initData;
+  if (DEVU) h['x-dev-user'] = encodeURIComponent(DEVU);
+  const r = await fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+// Очередь результатов для рейтинга: переживает обрыв сети.
+let outbox = []; try { outbox = JSON.parse(localStorage.getItem(KEY + '.out') || '[]'); } catch (e) {}
+let sending = false;
+const outSave = () => { try { localStorage.setItem(KEY + '.out', JSON.stringify(outbox.slice(-300))); } catch (e) {} };
+function logEvent(ex, amount, xp) { outbox.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), day: dayKey(), ex, amount: Math.floor(amount || 0), xp: Math.round(xp || 0) }); outSave(); flush(); }
+async function flush() {
+  if (sending || !online || !outbox.length) return;
+  sending = true; const batch = outbox.slice(0, 50);
+  try { const r = await api('/api/log', { method: 'POST', body: { items: batch } }); outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); if (r.me) setMe(r.me); }
+  catch (e) { if (e.status && e.status < 500 && e.status !== 401) { outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); } }
+  sending = false; if (outbox.length && online) setTimeout(flush, 3000);
+}
+function setMe(m) { ME = m; try { localStorage.setItem(KEY + '.me', JSON.stringify(m)); } catch (e) {} }
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pad = (n) => ('0' + n).slice(-2);
+const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const wdIdx = (t = Date.now()) => (new Date(t).getDay() + 6) % 7; // 0 = Пн
+const mondayOf = (t = Date.now()) => { const d = new Date(t); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - wdIdx(d)); return d; };
+const WD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const fmtN = (n) => Math.round(n).toLocaleString('ru-RU');
+
+/* ================= Упражнения ================= */
+// det.j: три сустава, угол в среднем. lo/hi: пороги угла. on: где засчитываем повтор.
+// guard: 'horiz' = корпус горизонтально (чтобы отжимание не считалось стоя).
+const EX = {
+  squat:   { name: 'Приседания', xp: 2, g: { legs: 1 }, view: 'боком или вполоборота, видно от головы до стоп', cue: 'Таз назад, колени по линии носков, спина прямая', det: { j: ['hip', 'knee', 'ankle'], lo: 105, hi: 160, on: 'hi', shallow: 'Глубже!' } },
+  goblet:  { name: 'Гоблет-приседания', kb: 1, xp: 3, g: { legs: .8, core: .2 }, view: 'боком или вполоборота, видно от головы до стоп', cue: 'Гиря у груди, локти вниз, садись между пяток', det: { j: ['hip', 'knee', 'ankle'], lo: 105, hi: 160, on: 'hi', shallow: 'Глубже!' } },
+  pushup:  { name: 'Отжимания', xp: 3, g: { push: .8, core: .2 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Тело одной линией, локти под 45°', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'hi', guard: 'horiz', shallow: 'Ниже грудь!' } },
+  swing:   { name: 'Махи гирей', kb: 1, xp: 3, g: { pull: .5, stab: .3, legs: .2 }, view: 'строго боком, видно всё тело', cue: 'Это наклон, не присед. Выстреливай тазом, руки как верёвки', det: { j: ['shoulder', 'hip', 'knee'], lo: 130, hi: 163, on: 'hi' } },
+  deadlift:{ name: 'Становая тяга с гирей', kb: 1, xp: 3, g: { pull: .6, legs: .4 }, view: 'строго боком, видно всё тело', cue: 'Спина прямая, гиря идёт вдоль ног', det: { j: ['shoulder', 'hip', 'knee'], lo: 120, hi: 163, on: 'hi', shallow: 'Наклонись ниже' } },
+  lunge:   { name: 'Выпады назад', xp: 3, g: { legs: .7, stab: .3 }, view: 'боком, видно от головы до стоп', cue: 'Шаг назад, оба колена под 90°, корпус ровно', det: { j: ['hip', 'knee', 'ankle'], lo: 110, hi: 158, on: 'hi', both: 1, shallow: 'Глубже!' } },
+  bridge:  { name: 'Ягодичный мост', xp: 2, g: { stab: .8, core: .2 }, view: 'телефон на полу сбоку', cue: 'Толкай пятками, вверху сожми ягодицы на секунду', det: { j: ['shoulder', 'hip', 'knee'], lo: 140, hi: 162, on: 'hi', guard: 'horiz' } },
+  press:   { name: 'Жим гири над головой', kb: 1, xp: 4, g: { push: .7, stab: .3 }, view: 'лицом к камере, видно от пояса до поднятой руки', cue: 'Рёбра вниз, ягодицы зажаты, рука уходит точно вверх', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 155, on: 'hi', top: 'wristUp', pickMoving: 1 } },
+  row:     { name: 'Тяга гири в наклоне', kb: 1, xp: 3, g: { pull: .9, core: .1 }, view: 'боком, рабочая рука к камере', cue: 'Спина прямая, локоть идёт к карману', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'lo', pickMoving: 1 } },
+  plank:   { name: 'Планка', hold: 1, xp: .5, g: { core: 1 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Таз подкручен, живот втянут, не провисай', det: { hold: 1, j: ['shoulder', 'hip', 'ankle'], min: 150, guard: 'horiz' } },
+  sideplank:{ name: 'Боковая планка', hold: 1, xp: .5, g: { core: .6, stab: .4 }, cue: 'Половину времени на каждую сторону. Таз не опускай' },
+  vacuum:  { name: 'Вакуум живота', hold: 1, xp: .6, g: { core: 1 }, cue: 'Полный выдох, втяни пупок под рёбра и держи. Натощак' },
+  deadbug: { name: 'Мёртвый жук', xp: 3, g: { core: .7, stab: .3 }, cue: 'Поясница прижата к полу. Медленно: рука и противоположная нога' },
+  birddog: { name: 'Птица-собака', xp: 3, g: { stab: .7, core: .3 }, cue: 'Рука и противоположная нога. Таз не качается' },
+  tgu:     { name: 'Турецкий подъём', kb: 1, xp: 12, g: { stab: .5, push: .3, core: .2 }, cue: 'Смотри на гирю. Медленно, по фазам. Начни с лёгкой гири' },
+};
+const GROUPS = { legs: ['Ноги и ягодицы', 'out'], push: ['Грудь и плечи', 'out'], pull: ['Спина', 'out'], core: ['Глубокий кор', 'in'], stab: ['Стабилизаторы', 'in'] };
+const exIsInner = (id) => { const g = EX[id].g; return (g.core || 0) + (g.stab || 0) >= .5; };
+const unit = (id) => (EX[id].hold ? 'с' : '');
+
+/* ================= Состояние ================= */
+const blank = () => ({ v: 1, t: 0, profile: null, xp: 0, groups: { legs: 0, push: 0, pull: 0, core: 0, stab: 0 }, streak: { n: 0, last: '', best: 0 }, days: {}, totals: {}, kg: 0, sessions: 0, ach: {}, boss: {}, league: {}, set: { voice: true, sound: true } });
+let S = blank();
+function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) S = Object.assign(blank(), j); } catch (e) {} }
+let saveT = 0;
+function save() {
+  S.t = Date.now();
+  const keys = Object.keys(S.days).sort(); keys.slice(0, Math.max(0, keys.length - 120)).forEach((k) => delete S.days[k]);
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  clearTimeout(saveT); saveT = setTimeout(pushState, 1500);
+}
+function pushState() { if (online) api('/api/state', { method: 'PUT', body: { state: S } }).catch(() => {}); }
+const today = () => S.days[dayKey()] || (S.days[dayKey()] = { xp: 0, reps: {}, q: [], done: 0 });
+
+/* ================= Уровни ================= */
+const lvlOf = (xp, k = 50) => Math.floor((1 + Math.sqrt(1 + 4 * xp / k)) / 2);
+const lvlStart = (L, k = 50) => k * L * (L - 1);
+const lvlInfo = (xp, k = 50) => { const L = lvlOf(xp, k), a = lvlStart(L, k), b = lvlStart(L + 1, k); return { L, pct: (xp - a) / (b - a) * 100, left: b - xp }; };
+const RANKS = ['Новичок у горна', 'Подмастерье', 'Кузнец', 'Боец железа', 'Атлет', 'Мастер гири', 'Легенда кузни'];
+const rankOf = (L) => RANKS[Math.min(RANKS.length - 1, Math.floor((L - 1) / 4))];
+const branchXp = (b) => Object.keys(GROUPS).filter((g) => GROUPS[g][1] === b).reduce((t, g) => t + (S.groups[g] || 0), 0);
+
+/* ================= Программа ================= */
+const CITIES = { 'москва': 55.8, 'санкт-петербург': 59.9, 'петербург': 59.9, 'питер': 59.9, 'спб': 59.9, 'новосибирск': 55, 'екатеринбург': 56.8, 'казань': 55.8, 'нижний новгород': 56.3, 'челябинск': 55.2, 'самара': 53.2, 'омск': 55, 'ростов-на-дону': 47.2, 'ростов': 47.2, 'уфа': 54.7, 'красноярск': 56, 'пермь': 58, 'воронеж': 51.7, 'волгоград': 48.7, 'краснодар': 45, 'сочи': 43.6, 'тюмень': 57.2, 'иркутск': 52.3, 'владивосток': 43.1, 'хабаровск': 48.5, 'мурманск': 69, 'якутск': 62, 'калининград': 54.7, 'саратов': 51.5, 'тольятти': 53.5, 'ижевск': 56.8, 'барнаул': 53.3, 'томск': 56.5, 'кемерово': 55.3, 'сургут': 61.3, 'архангельск': 64.5, 'ставрополь': 45, 'махачкала': 43, 'севастополь': 44.6, 'симферополь': 45, 'минск': 53.9, 'киев': 50.5, 'харьков': 50, 'одесса': 46.5, 'алматы': 43.2, 'астана': 51.2, 'ташкент': 41.3, 'бишкек': 42.9, 'тбилиси': 41.7, 'батуми': 41.6, 'ереван': 40.2, 'баку': 40.4, 'кишинёв': 47, 'рига': 56.9, 'вильнюс': 54.7, 'таллин': 59.4, 'дубай': 25.2, 'стамбул': 41, 'анталья': 36.9, 'берлин': 52.5, 'лондон': 51.5, 'париж': 48.9, 'варшава': 52.2, 'прага': 50.1, 'белград': 44.8, 'лимассол': 34.7, 'тель-авив': 32.1, 'бангкок': 13.8, 'пхукет': 7.9, 'бали': -8.4, 'нью-йорк': 40.7, 'лос-анджелес': 34.1, 'майами': 25.8, 'лиссабон': 38.7, 'барселона': 41.4, 'мадрид': 40.4, 'амстердам': 52.4, 'хельсинки': 60.2, 'торонто': 43.7, 'moscow': 55.8, 'berlin': 52.5, 'london': 51.5, 'dubai': 25.2, 'new york': 40.7 };
+const cityLat = (c) => { const k = String(c || '').trim().toLowerCase().replace(/ё/g, 'е'); for (const n in CITIES) if (n.replace(/ё/g, 'е') === k) return CITIES[n]; return null; };
+
+function buildProgram(p) {
+  const lv = p.level, kb = p.kb > 0, lim = p.limits || {};
+  const ageK = p.age >= 55 ? .75 : p.age >= 45 ? .85 : p.age < 18 ? .85 : 1;
+  const weekNo = Math.floor((mondayOf().getTime() - mondayOf(p.start || Date.now()).getTime()) / 6048e5);
+  const deload = weekNo > 0 && weekNo % 4 === 3;
+  const grow = 1 + Math.min(weekNo, 12) * .03; // плавная прогрессия по неделям
+  const R = (b, i, a) => Math.max(4, Math.round([b, i, a][lv] * ageK * grow * (deload ? .6 : 1)));
+  const sets = (n) => Math.max(2, (lv === 2 ? n + 1 : n) - (deload ? 1 : 0));
+  const E = (ex, s, n) => ({ ex, sets: s, n });
+  const sub = (id) => {
+    if (!kb && EX[id].kb) id = { goblet: 'squat', swing: 'bridge', deadlift: 'bridge', press: 'pushup', row: 'birddog', tgu: 'deadbug' }[id];
+    if (lim.knees && id === 'lunge') id = 'bridge';
+    if (lim.back && (id === 'swing' || id === 'deadlift' || id === 'row')) id = { swing: 'bridge', deadlift: 'birddog', row: 'deadbug' }[id];
+    if (lim.shoulders && (id === 'press' || id === 'tgu')) id = { press: 'row', tgu: 'deadbug' }[id];
+    if (lim.back && id === 'row') id = 'deadbug';
+    return id;
+  };
+  const mk = (name, tag, list) => {
+    const seen = {}, items = [];
+    list.forEach(([id, s, n]) => { id = sub(id); if (seen[id]) return; seen[id] = 1; items.push(E(id, s, n)); });
+    return { name, tag, items };
+  };
+  const A = mk('Ноги и грудь', 'Внешние мышцы', [['goblet', sets(3), R(8, 12, 15)], ['pushup', sets(3), R(6, 12, 20)], ['lunge', sets(2), R(8, 12, 16)], ['press', sets(3), R(6, 8, 10)], ['plank', sets(2), R(25, 45, 60)], ['vacuum', 3, R(15, 20, 30)]]);
+  const B = mk('Спина и задняя цепь', 'Осанка и сила', [['swing', sets(3), R(10, 15, 20)], ['row', sets(3), R(8, 10, 12)], ['deadlift', sets(2), R(8, 10, 12)], ['bridge', sets(3), R(12, 15, 20)], ['deadbug', 2, R(10, 14, 20)], ['sideplank', 2, R(30, 40, 60)]]);
+  const C = mk('Всё тело', 'Круг с гирей', [['goblet', sets(3), R(8, 10, 12)], ['swing', sets(3), R(12, 15, 20)], ['pushup', sets(3), R(6, 10, 16)], [lv ? 'tgu' : 'birddog', 2, lv ? R(2, 4, 6) : R(10, 10, 10)], ['birddog', 2, R(10, 12, 16)], ['plank', sets(2), R(25, 45, 60)]]);
+  const R0 = { name: 'Восстановление', tag: 'Внутренние мышцы', rest: true, items: [E('vacuum', 3, R(15, 20, 30)), E('birddog', 2, R(8, 10, 12)), E('bridge', 2, R(10, 12, 15))] };
+  const map = { 3: [A, 0, B, 0, C, 0, 0], 4: [A, B, 0, C, 0, A, 0], 5: [A, B, 0, C, A, B, 0] }[p.days] || [A, 0, B, 0, C, 0, 0];
+  return { week: map.map((w) => w || R0), deload, weekNo, rest: [75, 60, 60][lv] + (p.age >= 45 ? 15 : 0) };
+}
+
+/* ================= Задания, босс, достижения ================= */
+function rng(seed) { let x = 0; for (const c of seed) x = (x * 31 + c.charCodeAt(0)) >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
+function quests() {
+  const p = S.profile, r = rng(dayKey() + (p.name || '')), lv = p.level, k = [1, 1.5, 2.2][lv];
+  const w = buildProgram(p).week[wdIdx()];
+  const pool = [['squat', 20], ['pushup', 12], ['bridge', 20], ['plank', 40], ['vacuum', 40], ['deadbug', 14], ['birddog', 12], ['lunge', 14]];
+  if (p.kb > 0 && !(p.limits || {}).back) pool.push(['swing', 25]); if (p.kb > 0) pool.push(['goblet', 15]);
+  const out = [];
+  if (!w.rest) out.push({ id: 'wk', text: 'Заверши тренировку «' + w.name + '»', need: 1, have: today().done ? 1 : 0 });
+  const inner = pool.filter((q) => exIsInner(q[0])), outer = pool.filter((q) => !exIsInner(q[0]));
+  const pick = (arr) => arr.splice(Math.floor(r() * arr.length), 1)[0];
+  [pick(inner), pick(w.rest ? inner : outer), pick(outer)].slice(0, 3 - out.length).forEach((q) => {
+    const need = Math.round(q[1] * k / 5) * 5;
+    out.push({ id: q[0], text: EX[q[0]].name + ': ' + need + (EX[q[0]].hold ? ' секунд' : ' повторений'), need, have: Math.min(need, Math.floor(today().reps[q[0]] || 0)), inner: exIsInner(q[0]) });
+  });
+  return out;
+}
+const BOSSES = [['🛋️', 'Диванный Лорд'], ['🍩', 'Сахарный Демон'], ['🦐', 'Барон Сутулость'], ['🥱', 'Граф Лень'], ['📱', 'Князь Залипания'], ['🧊', 'Ледяной Отмазчик']];
+function boss() {
+  const m = mondayOf(), wk = dayKey(m), p = S.profile;
+  const hp = p.days * [350, 520, 720][p.level];
+  let dmg = 0; for (let i = 0; i < 7; i++) { const d = S.days[dayKey(m.getTime() + i * 864e5)]; if (d) dmg += d.xp; }
+  const b = BOSSES[Math.floor(m.getTime() / 6048e5) % BOSSES.length];
+  return { wk, hp, dmg: Math.min(hp, Math.round(dmg)), face: b[0], name: b[1], dead: !!S.boss[wk] };
+}
+const ACH = [
+  ['first', '🔥', 'Первая искра', () => S.xp > 0], ['w5', '🗓️', '5 тренировок', () => S.sessions >= 5], ['w25', '🏋️', '25 тренировок', () => S.sessions >= 25],
+  ['s3', '⚡', '3 дня подряд', () => S.streak.best >= 3], ['s7', '🌋', 'Неделя огня', () => S.streak.best >= 7], ['s14', '🔥', '14 дней подряд', () => S.streak.best >= 14], ['s30', '☄️', '30 дней подряд', () => S.streak.best >= 30], ['s60', '🌞', '60 дней подряд', () => S.streak.best >= 60], ['s100', '💎', '100 дней подряд', () => S.streak.best >= 100],
+  ['champ', '🥇', 'Призёр недели', () => Object.keys(S.league || {}).some((k) => S.league[k] <= 3)],
+  ['sq100', '🦵', '100 приседаний', () => (S.totals.squat || 0) + (S.totals.goblet || 0) >= 100], ['pu100', '💪', '100 отжиманий', () => (S.totals.pushup || 0) >= 100],
+  ['sw200', '🔔', '200 махов', () => (S.totals.swing || 0) >= 200], ['pl600', '🧱', '10 минут планки', () => (S.totals.plank || 0) + (S.totals.sideplank || 0) >= 600],
+  ['vac', '🫁', 'Вакуум: 5 минут', () => (S.totals.vacuum || 0) >= 300], ['ton', '⚙️', 'Тонна железа', () => S.kg >= 1000], ['ton10', '🏗️', '10 тонн', () => S.kg >= 10000],
+  ['l5', '⭐', 'Уровень 5', () => lvlOf(S.xp) >= 5], ['l10', '🌟', 'Уровень 10', () => lvlOf(S.xp) >= 10], ['boss', '👑', 'Победа над боссом', () => Object.keys(S.boss).length > 0],
+  ['in5', '🧘', 'Внутренняя сила 5', () => lvlOf(branchXp('in'), 20) >= 5], ['out5', '🛡️', 'Внешняя мощь 5', () => lvlOf(branchXp('out'), 20) >= 5],
+];
+function toast(title, sub) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = title; if (sub) { const s = document.createElement('small'); s.textContent = sub; el.appendChild(s); } $('#toasts').appendChild(el); setTimeout(() => el.remove(), 3600); haptic('success'); }
+function haptic(kind) { try { if (!tg || !tg.HapticFeedback) return; if (kind === 'success' || kind === 'warning' || kind === 'error') tg.HapticFeedback.notificationOccurred(kind); else tg.HapticFeedback.impactOccurred(kind || 'medium'); } catch (e) {} }
+
+// Начислить опыт и пройти по всем последствиям: серия, уровень, задания, босс, достижения.
+const MILE = { 3: 50, 7: 150, 14: 300, 30: 700, 60: 1500, 100: 3000 };
+function grant(xp, why, ex, amount) {
+  const before = lvlOf(S.xp), d = today();
+  logEvent(ex || '_bonus', amount || 0, xp);
+  S.xp += xp; d.xp += xp;
+  const k = dayKey();
+  if (S.streak.last !== k) { S.streak.n = S.streak.last === dayKey(Date.now() - 864e5) ? S.streak.n + 1 : 1; S.streak.last = k; S.streak.best = Math.max(S.streak.best, S.streak.n); if (S.streak.n > 1) toast('Ударный режим: ' + S.streak.n + ' дн. подряд', 'Бонус к опыту +' + streakPct() + '%'); if (MILE[S.streak.n]) { const m = MILE[S.streak.n]; toast('Награда за ' + S.streak.n + ' дней подряд', '+' + m + ' XP'); grant(m, 'bonus'); } }
+  const after = lvlOf(S.xp); if (after > before) { toast('Уровень ' + after + '!', rankOf(after)); fanfare(); }
+  if (why !== 'bonus') {
+    quests().forEach((q) => { if (q.have >= q.need && d.q.indexOf(q.id) < 0) { d.q.push(q.id); toast('Задание выполнено', q.text + ' · +40 XP'); grant(40, 'bonus'); } });
+    const b = boss(); if (!b.dead && b.dmg >= b.hp) { S.boss[b.wk] = 1; toast(b.name + ' повержен!', '+150 XP'); grant(150, 'bonus'); }
+  }
+  ACH.forEach((a) => { if (!S.ach[a[0]] && a[3]()) { S.ach[a[0]] = Date.now(); toast('Достижение: ' + a[2]); } });
+  save();
+}
+const streakPct = () => Math.min(20, Math.max(0, S.streak.n - 1) * 2);
+
+/* ================= Личный план: питание, восстановление, добавки ================= */
+function plan(p) {
+  const bmr = 10 * p.w + 6.25 * p.h - 5 * p.age + (p.sex === 'f' ? -161 : 5);
+  const tdee = bmr * ({ 3: 1.4, 4: 1.47, 5: 1.55 }[p.days] || 1.4);
+  const bmi = p.w / Math.pow(p.h / 100, 2);
+  let mode, kcal;
+  if (p.age < 18) { mode = 'Рост и сила: без дефицита калорий'; kcal = tdee * 1.05; }
+  else if (bmi >= 27) { mode = 'Рельеф: убираем жир, мышцы сохраняем'; kcal = tdee * .85; }
+  else if (bmi < 21) { mode = 'Масса: набираем мышцы'; kcal = tdee * 1.1; }
+  else { mode = 'Рекомпозиция: меньше жира, больше мышц'; kcal = tdee * .95; }
+  const refW = bmi >= 30 ? p.h - 100 : p.w; // при большом весе белок считаем от ориентировочного веса
+  const prot = Math.round(refW * (p.age >= 50 ? 2 : 1.8)), fat = Math.round(refW * .9), carb = Math.max(80, Math.round((kcal - prot * 4 - fat * 9) / 4));
+  const water = Math.round(p.w * 33 / 100) / 10;
+  const lat = p.lat == null ? 55 : p.lat, abs = Math.abs(lat), m = new Date().getMonth();
+  const dark = abs >= 55 ? [8, 9, 10, 11, 0, 1, 2, 3, 4] : abs >= 42 ? [9, 10, 11, 0, 1, 2] : abs >= 30 ? [11, 0, 1] : [];
+  const darkNow = dark.indexOf(lat >= 0 ? m : (m + 6) % 12) >= 0;
+  const supp = [];
+  const adult = p.age >= 18;
+  supp.push({ n: 'Витамин D3', dose: abs >= 42 ? '1000–2000 МЕ в день' : 'по анализу', now: darkNow, t: abs >= 55 ? 'На твоей широте солнца не хватает для синтеза с сентября по май. Принимай с едой, где есть жир.' : abs >= 42 ? 'С октября по март солнце на твоей широте слишком низкое. Летом достаточно 15–20 минут на солнце.' : 'На твоей широте солнца обычно хватает. Добавка нужна, только если мало бываешь на улице.', test: 'Анализ 25(OH)D раз в год, цель 30–50 нг/мл.' });
+  supp.push({ n: 'Омега-3 (EPA + DHA)', dose: '1 г в день', t: 'Нужна, если жирная рыба бывает реже двух раз в неделю. Помогает суставам и восстановлению.' });
+  supp.push({ n: 'Магний (цитрат или глицинат)', dose: '200–400 мг вечером', t: 'Сон и расслабление мышц после тренировок. Начни с 200 мг.' });
+  if (adult) supp.push({ n: 'Креатин моногидрат', dose: '3–5 г каждый день', t: 'Самая изученная добавка для силы и объёма мышц. Без загрузки, в любое время, запивай водой.', test: 'Не принимай при болезнях почек.' });
+  supp.push({ n: 'Белок', dose: prot + ' г в день из еды', t: 'Порошок нужен, только если не добираешь едой: одна порция даёт 20–25 г.' });
+  if (abs >= 40) supp.push({ n: 'Йод', dose: 'йодированная соль', t: 'Во многих регионах вдали от моря йода в еде мало. Просто замени обычную соль на йодированную.' });
+  if (p.sex === 'f') supp.push({ n: 'Железо', dose: 'только по анализу', t: 'Сначала сдай ферритин. Без дефицита железо не принимают.', test: 'Ферритин и общий анализ крови.' });
+  if (p.age >= 50) supp.push({ n: 'B12 и кальций', dose: 'по анализу и из еды', t: 'После 50 усвоение B12 падает. Кальций лучше из еды: творог, сыр, кунжут, сардины.', test: 'B12 в крови.' });
+  const rec = [
+    'Сон ' + (p.age < 18 ? '8–10' : p.age >= 65 ? '7–8' : '7–9') + ' часов. Ложись в одно время: мышцы растут во сне, а не в зале.',
+    'Между силовыми на одни и те же мышцы держи 48 часов. В дни отдыха делай восстановительный комплекс: вакуум, птица-собака, мост.',
+    'Каждая четвёртая неделя разгрузочная: приложение само снизит объём примерно на 40%.',
+    'Шаги: 8–10 тысяч в день. Это восстановление и расход калорий без нагрузки на нервную систему.',
+    'Мобильность 10 минут после тренировки: кошка-корова, растяжка сгибателей бедра, вис на турнике 2 × 30 с, вращения грудного отдела.',
+  ];
+  if (p.age >= 40) rec.push('Разминка 8–10 минут обязательна: суставные вращения, 2 лёгких подхода перед рабочими. После 40 связки восстанавливаются дольше мышц.');
+  if (p.age >= 50) rec.push('Добавь баланс: стойка на одной ноге 2 × 30 с каждый день. Если пульс или давление беспокоят, покажись врачу до старта.');
+  if (p.age < 18) rec.push('До 18 лет: техника важнее веса, гиря лёгкая, добавки только после разговора с врачом.');
+  if ((p.limits || {}).back) rec.push('Спина: махи и тяги убраны из плана. Верни их, когда мост и птица-собака идут без боли, и начни с лёгкой гири.');
+  if ((p.limits || {}).knees) rec.push('Колени: приседай до комфортной глубины, выпады заменены на мост.');
+  if ((p.limits || {}).shoulders) rec.push('Плечи: жим над головой заменён тягой. Добавь вис на турнике и вращения с резинкой.');
+  if (lat != null && abs >= 55) rec.push('Зимой на твоей широте мало света: выходи на улицу в первый час после подъёма, это выравнивает сон и энергию.');
+  return { bmr, tdee, kcal: Math.round(kcal / 10) * 10, mode, bmi, prot, fat, carb, water, supp, rec, darkNow };
+}
+
+/* ================= Экраны ================= */
+let tab = 'today';
+const bar = (pct, cls = '') => '<div class="bar ' + cls + '"><i style="width:' + clamp(pct, 0, 100) + '%"></i></div>';
+const tagOf = (id) => '<span class="tag ' + (exIsInner(id) ? 'in">внутр.' : 'out">внешн.') + '</span>' + (EX[id].kb ? ' <span class="tag kb">гиря</span>' : '') + (EX[id].det ? ' <span class="tag kb">камера</span>' : '');
+const target = (it) => it.sets + ' × ' + it.n + (EX[it.ex].hold ? ' с' : '');
+
+function render() {
+  if (!S.profile) { $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); return; }
+  $('#tabs').hidden = false;
+  document.querySelectorAll('#tabs button').forEach((b) => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  if (tab === 'rank' && !RB.data && !RB.loading) loadBoard();
+  app.innerHTML = ({ today: viewToday, gym: viewGym, rank: viewRank, plan: viewPlan, hero: viewHero }[tab] || viewToday)();
+}
+
+function hud() {
+  const li = lvlInfo(S.xp), on = S.streak.last === dayKey() || S.streak.last === dayKey(Date.now() - 864e5);
+  return '<div class="hud"><div class="badge"><b>' + li.L + '</b></div><div><h1>' + esc(S.profile.name || 'Герой') + '</h1><div class="rank">' + rankOf(li.L) + '</div><div style="margin-top:6px">' + bar(li.pct, 'gold') + '</div><div class="small muted" style="margin-top:3px">' + fmtN(S.xp) + ' XP · до уровня ' + (li.L + 1) + ' ещё ' + fmtN(li.left) + '</div></div>' +
+    '<div class="streak' + (on && S.streak.n ? ' on' : '') + '"><b>' + (on ? S.streak.n : 0) + '</b><span>дней<br>подряд</span></div></div>';
+}
+function viewToday() {
+  const p = S.profile, prog = buildProgram(p), w = prog.week[wdIdx()], d = today(), b = boss(), qs = quests();
+  const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
+  return hud() + streakCard() +
+    '<div class="card mission"><div class="row between"><span class="eyebrow">' + (w.rest ? 'День отдыха' : 'Миссия дня') + (prog.deload ? ' · разгрузка' : '') + '</span><span class="small muted">' + esc(w.tag) + '</span></div><h2 style="margin-top:6px">' + esc(w.name) + '</h2>' +
+    '<div class="exlist">' + w.items.map((it) => '<div class="exrow"><span>' + esc(EX[it.ex].name) + '</span><span class="num">' + target(it) + '</span></div>').join('') + '</div>' +
+    '<button class="btn fire big block" data-a="start-day">' + (d.done ? 'Повторить' : w.rest ? 'Лёгкий комплекс' : 'В бой') + '</button>' +
+    (d.done ? '<div class="small" style="color:var(--good);margin-top:8px;text-align:center">Сегодня выполнено. Отдыхай и ешь белок.</div>' : '') + '</div>' +
+    '<div class="card boss' + (b.dead ? ' dead' : '') + '"><div class="face">' + b.face + '</div><div><div class="row between"><h3>' + esc(b.name) + '</h3><span class="num small">' + (b.dead ? 'повержен' : fmtN(b.hp - b.dmg) + ' HP') + '</span></div><div class="small muted" style="margin:3px 0 6px">Босс недели. Каждое очко опыта бьёт его.</div>' + bar(100 - b.dmg / b.hp * 100, 'hp') + '</div></div>' +
+    '<div class="card"><span class="eyebrow">Задания на сегодня</span>' + qs.map((q) => { const done = d.q.indexOf(q.id) >= 0; return '<div class="quest' + (done ? ' done' : '') + '"><span class="qt">' + esc(q.text) + '</span><span class="rw">' + (done ? 'готово' : '+40 XP') + '</span>' + bar(q.have / q.need * 100, 'thin' + (q.inner ? ' inner' : '')) + '</div>'; }).join('') + '</div>' +
+    '<div class="branches"><div class="card branch out"><h3>Внешние мышцы</h3><div class="lv">' + io.L + '</div><div class="small muted" style="margin-bottom:6px">то, что видно в зеркале</div>' + bar(io.pct) + '</div><div class="card branch in"><h3>Внутренние мышцы</h3><div class="lv">' + ii.L + '</div><div class="small muted" style="margin-bottom:6px">кор, осанка, суставы</div>' + bar(ii.pct, 'inner') + '</div></div>';
+}
+function streakCard() {
+  const m = mondayOf(), ti = wdIdx(), k = dayKey(), alive = S.streak.last === k || S.streak.last === dayKey(Date.now() - 864e5), n = alive ? S.streak.n : 0, doneToday = S.streak.last === k;
+  const next = Object.keys(MILE).map(Number).find((x) => x > n);
+  const days = WD.map((w, i) => { const d = S.days[dayKey(m.getTime() + i * 864e5)], on = d && d.xp > 0; return '<div class="sd' + (on ? ' on' : '') + (i === ti ? ' today' : '') + '"><i>' + (on ? '🔥' : i < ti ? '·' : '') + '</i>' + w + '</div>'; }).join('');
+  return '<div class="card strike"><div class="row between"><span class="eyebrow" style="color:var(--fire2)">Ударный режим</span><span class="num small">' + n + ' дн. · +' + (alive ? streakPct() : 0) + '% к опыту</span></div><div class="sdays">' + days + '</div><div class="small ' + (doneToday ? 'muted' : 'hot') + '">' + (doneToday ? 'Сегодня засчитано.' : n ? 'Сегодня ещё не отмечено. Сделай хотя бы один подход до полуночи, иначе серия сгорит.' : 'Тренируйся каждый день: серия даёт бонус к опыту и награды.') + (next ? ' Награда за ' + next + ' дн. подряд: +' + MILE[next] + ' XP.' : '') + '</div></div>';
+}
+/* ---------- Рейтинг ---------- */
+const RB = { ex: 'xp', period: 'week', data: null, loading: false, err: '' };
+const RB_EX = [['xp', 'Очки'], ['streak', 'Ударный режим'], ['pushup', 'Отжимания'], ['squat', 'Приседания'], ['swing', 'Махи гирей'], ['lunge', 'Выпады'], ['bridge', 'Ягодичный мост'], ['press', 'Жим гири'], ['row', 'Тяга гири'], ['deadlift', 'Становая с гирей'], ['plank', 'Планка, секунды'], ['vacuum', 'Вакуум, секунды'], ['deadbug', 'Мёртвый жук'], ['birddog', 'Птица-собака'], ['tgu', 'Турецкий подъём']];
+async function loadBoard() {
+  if (!online) return;
+  RB.loading = true; RB.err = '';
+  const to = dayKey(), d = new Date(); let from = to;
+  if (RB.period === 'week') from = dayKey(mondayOf()); else if (RB.period === 'month') from = dayKey(new Date(d.getFullYear(), d.getMonth(), 1, 12)); else if (RB.period === 'all') from = '';
+  const key = RB.ex + RB.period;
+  try { const r = await api('/api/board?ex=' + RB.ex + '&to=' + to + (from ? '&from=' + from : '')); if (key === RB.ex + RB.period) RB.data = r; }
+  catch (e) { RB.err = 'Не удалось загрузить рейтинг. Проверь связь и открой вкладку ещё раз.'; }
+  RB.loading = false; if (tab === 'rank' && !run) render();
+}
+function viewRank() {
+  const head = '<h2 style="font-size:28px">Рейтинг</h2>';
+  if (!online) return head + '<div class="card"><p style="margin:0">' + (ME && ME.solo ? 'Сервер запущен без токена бота, поэтому профили и рейтинг выключены. Задай переменную BOT_TOKEN.' : 'Рейтинг работает только внутри Telegram и при наличии связи. Твои результаты сохранены и уйдут в зачёт при следующем входе.') + '</p></div>';
+  const streak = RB.ex === 'streak', per = [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц']].concat(RB.ex === 'xp' ? [['all', 'Всё время']] : []);
+  const d = RB.data, unitOf = streak ? ' дн.' : RB.ex === 'xp' ? ' XP' : '';
+  const rows = d ? d.top.map((r) => '<div class="brow' + (r.me ? ' me' : '') + '"><span class="rk">' + (r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank) + '</span><span class="nm">' + esc(r.name) + (r.me ? ' <span class="tag out">ты</span>' : '') + (isOwner() && !r.me ? ' <button class="link" style="padding:0;font-size:12px" data-a="hide" data-id="' + r.id + '">скрыть</button>' : '') + '</span><span class="num">' + fmtN(r.v) + unitOf + '</span></div>').join('') : '';
+  return head + '<p class="muted small" style="margin:-6px 0 0">Кто сколько сделал. Счёт идёт по твоим подходам и очкам.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
+    '<div class="field"><select id="rb-ex" aria-label="Что сравниваем">' + RB_EX.map((x) => '<option value="' + x[0] + '"' + (x[0] === RB.ex ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
+    (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
+    '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? '<p class="muted">Загружаю…</p>' : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
+    (d && d.me ? '<div class="small muted" style="text-align:center">Твоё место: ' + d.me.rank + ' из ' + d.total + '</div>' : d && d.total ? '<div class="small muted" style="text-align:center">Тебя пока нет в этом списке.</div>' : '') +
+    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p>' + (BOT ? '<button class="btn block" data-a="invite">Позвать соперника</button>' : '') + '</div>';
+}
+function viewGym() {
+  const p = S.profile;
+  const items = Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<button class="gymitem" data-a="free" data-ex="' + id + '"><span><b>' + esc(EX[id].name) + '</b><span class="small muted">' + esc(EX[id].cue) + '</span><span class="tags">' + tagOf(id) + '</span></span><span class="go">Старт</span></button>').join('');
+  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Где стоит метка «камера», повторения считаются сами.</p>' + items;
+}
+function viewPlan() {
+  const p = S.profile, prog = buildProgram(p), pl = isOwner() ? plan(p) : null, m = mondayOf(), ti = wdIdx();
+  const week = prog.week.map((w, i) => { const dk = dayKey(m.getTime() + i * 864e5), done = S.days[dk] && S.days[dk].done; return '<div class="wd' + (w.rest ? '' : ' train') + (i === ti ? ' today' : '') + (done ? ' done' : '') + '">' + WD[i] + '<b>' + (w.rest ? '·' : w.name.split(' ')[0].slice(0, 5)) + '</b></div>'; }).join('');
+  const days = prog.week.map((w, i) => w.rest ? '' : '<div class="card"><div class="row between"><h3 style="font-size:17px">' + WD[i] + ' · ' + esc(w.name) + '</h3><button class="link" data-a="start-wd" data-i="' + i + '">Начать</button></div><div class="exlist" style="margin-bottom:0">' + w.items.map((it) => '<div class="exrow"><span>' + esc(EX[it.ex].name) + '</span><span class="num">' + target(it) + '</span></div>').join('') + '</div></div>').join('');
+  return '<h2 style="font-size:28px">План под тебя</h2><p class="muted small" style="margin:-6px 0 0">' + p.age + ' лет' + (isOwner() ? ' · ' + p.h + ' см · ' + p.w + ' кг' + (p.city ? ' · ' + esc(p.city) : '') : '') + (p.kb ? ' · гиря ' + p.kb + ' кг' : ' · без гири') + '</p>' +
+    '<div class="week">' + week + '</div>' + (prog.deload ? '<div class="warn">Разгрузочная неделя: объём снижен, чтобы тело догнало нагрузку.</div>' : '') + days + (!isOwner() ? '' :
+    '<div class="card"><span class="eyebrow">Питание</span><h3 style="font-size:18px;margin:6px 0 10px">' + esc(pl.mode) + '</h3><div class="kv"><div><b>' + fmtN(pl.kcal) + '</b><span>ккал в день</span></div><div><b>' + pl.prot + ' г</b><span>белок</span></div><div><b>' + pl.fat + ' г</b><span>жиры</span></div><div><b>' + pl.carb + ' г</b><span>углеводы</span></div><div><b>' + String(pl.water).replace('.', ',') + ' л</b><span>вода, +0,5 л в день тренировки</span></div></div><p class="small muted" style="margin:10px 0 0">Расчёт по формуле Миффлина — Сан Жеора: обмен покоя ' + fmtN(pl.bmr) + ' ккал, расход с тренировками ' + fmtN(pl.tdee) + ' ккал. Через две недели сверься с весами и зеркалом и поправь на 100–150 ккал.</p></div>' +
+    '<div class="card"><span class="eyebrow">Восстановление</span><ul class="list in">' + pl.rec.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul></div>' +
+    '<div class="card"><span class="eyebrow">Витамины и добавки</span>' + pl.supp.map((s) => '<div class="supp"><div class="row between wrap"><b>' + esc(s.n) + (s.now ? ' <span class="tag now">сейчас сезон</span>' : '') + '</b><span class="dose">' + esc(s.dose) + '</span></div><div class="small muted" style="margin-top:3px">' + esc(s.t) + (s.test ? ' ' + esc(s.test) : '') + '</div></div>').join('') +
+    '<div class="warn" style="margin-top:8px">Это общие ориентиры, а не назначение. Перед приёмом добавок сдай анализы и обсуди дозы с врачом, особенно если есть хронические болезни или ты принимаешь лекарства.</div></div>');
+}
+function viewHero() {
+  const d = Object.keys(S.days).length;
+  const skills = (b) => Object.keys(GROUPS).filter((g) => GROUPS[g][1] === b).map((g) => { const li = lvlInfo(S.groups[g] || 0, 20); return '<div class="skill"><span>' + GROUPS[g][0] + '</span><span class="num">ур. ' + li.L + '</span>' + bar(li.pct, 'thin' + (b === 'in' ? ' inner' : '')) + '</div>'; }).join('');
+  return hud() +
+    '<div class="kv"><div><b>' + S.sessions + '</b><span>тренировок</span></div><div><b>' + S.streak.best + '</b><span>лучшая серия, дней</span></div><div><b>' + fmtN(S.kg) + '</b><span>кг железа поднято</span></div><div><b>' + d + '</b><span>активных дней</span></div></div>' +
+    '<div class="card"><span class="eyebrow" style="color:var(--fire2)">Внешние мышцы</span>' + skills('out') + '</div>' +
+    '<div class="card"><span class="eyebrow" style="color:var(--inner)">Внутренние мышцы</span>' + skills('in') + '</div>' +
+    '<div><span class="eyebrow">Достижения ' + Object.keys(S.ach).length + ' из ' + ACH.length + '</span><div class="achs" style="margin-top:8px">' + ACH.map((a) => '<div class="ach' + (S.ach[a[0]] ? ' got' : '') + '"><i>' + a[1] + '</i>' + a[2] + '</div>').join('') + '</div></div>' +
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+}
+
+/* ---------- Анкета ---------- */
+let F = null;
+function viewOnboard() {
+  const p = S.profile || {};
+  F = F || { name: p.name || (TGU && TGU.first_name) || '', sex: p.sex || 'm', age: p.age || '', h: p.h || '', w: p.w || '', city: p.city || '', lat: p.lat == null ? '' : p.lat, level: p.level == null ? 0 : p.level, kb: p.kb == null ? 16 : p.kb, days: p.days || 3, limits: Object.assign({}, p.limits) };
+  const seg = (k, opts) => '<div class="seg" data-seg="' + k + '">' + opts.map((o) => '<button type="button" data-v="' + o[0] + '" aria-pressed="' + (String(F[k]) === String(o[0])) + '">' + o[1] + '</button>').join('') + '</div>';
+  const lim = (k, t) => '<button type="button" data-lim="' + k + '" aria-pressed="' + !!F.limits[k] + '">' + t + '</button>';
+  return '<form class="onb" id="onb" style="display:flex;flex-direction:column;gap:16px" novalidate><div><h1>Выкуй <em>себя</em></h1><p class="muted" style="margin:8px 0 0">' + (isOwner() ? 'Несколько вопросов, и я соберу тренировки, восстановление и добавки под твой возраст, тело и город.' : 'Пара вопросов, и я соберу тренировки под твой возраст и уровень. Дальше: очки, рейтинг и ударный режим.') + '</p></div>' +
+    '<div class="field"><label for="f-name">Как тебя звать</label><input id="f-name" maxlength="24" value="' + esc(F.name) + '" autocomplete="off"></div>' +
+    (isOwner() ? '<div class="field"><span class="lbl">Пол (для расчёта калорий)</span>' + seg('sex', [['m', 'Мужской'], ['f', 'Женский']]) + '</div>' : '') +
+    (isOwner() ? '<div class="grid3"><div class="field"><label for="f-age">Возраст</label><input id="f-age" inputmode="numeric" placeholder="лет" value="' + esc(F.age) + '"></div><div class="field"><label for="f-h">Рост</label><input id="f-h" inputmode="numeric" placeholder="см" value="' + esc(F.h) + '"></div><div class="field"><label for="f-w">Вес</label><input id="f-w" inputmode="decimal" placeholder="кг" value="' + esc(F.w) + '"></div></div>' : '<div class="field"><label for="f-age">Возраст</label><input id="f-age" inputmode="numeric" placeholder="лет" value="' + esc(F.age) + '"></div>') +
+    (isOwner() ? '<div class="field"><label for="f-city">Город</label><input id="f-city" maxlength="40" placeholder="например, Екатеринбург" value="' + esc(F.city) + '" autocomplete="off"><select id="f-lat" aria-label="Климатический пояс"><option value="">Пояс: определю по городу</option><option value="62">Север: Петербург и севернее</option><option value="55">Средняя полоса: Москва, Казань, Новосибирск</option><option value="45">Юг: Краснодар, Алматы, Тбилиси</option><option value="28">Субтропики и тропики</option><option value="-30">Южное полушарие</option></select><span class="small muted" id="f-cityhint"></span></div>' : '') +
+    '<div class="field"><span class="lbl">Уровень</span>' + seg('level', [[0, 'Начинаю'], [1, 'Тренируюсь'], [2, 'Опытный']]) + '</div>' +
+    '<div class="field"><span class="lbl">Гиря, кг</span>' + seg('kb', [[0, 'Нет'], [8, '8'], [12, '12'], [16, '16'], [20, '20'], [24, '24'], [32, '32']]) + '</div>' +
+    '<div class="field"><span class="lbl">Тренировок в неделю</span>' + seg('days', [[3, '3'], [4, '4'], [5, '5']]) + '</div>' +
+    '<div class="field"><span class="lbl">Что беречь (можно несколько)</span><div class="seg">' + lim('back', 'Поясницу') + lim('knees', 'Колени') + lim('shoulders', 'Плечи') + '</div></div>' +
+    '<div class="err" id="f-err" role="alert"></div><button class="btn fire big block" type="submit">Выковать план</button>' + (S.profile ? '<button type="button" class="link" data-a="cancel-edit">Отмена</button>' : '') + '</form>';
+}
+function bindOnboard() {
+  const form = $('#onb'), hint = $('#f-cityhint'), latSel = $('#f-lat'), own = isOwner();
+  if (own && F.lat !== '' && cityLat(F.city) == null) latSel.value = [62, 55, 45, 28, -30].reduce((a, b) => (Math.abs(b - F.lat) < Math.abs(a - F.lat) ? b : a));
+  const cityCheck = () => { if (!own) return; const v = $('#f-city').value.trim(), l = cityLat(v); hint.textContent = !v ? '' : l != null ? 'Нашёл: широта ' + Math.round(Math.abs(l)) + '°. Учту в плане по витамину D.' : 'Не знаю такой город. Выбери пояс в списке ниже поля.'; };
+  cityCheck();
+  form.addEventListener('input', (e) => { if (e.target.id === 'f-city') cityCheck(); });
+  form.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const seg = b.closest('[data-seg]');
+    if (seg) { F[seg.dataset.seg] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); }
+    if (b.dataset.lim) { F.limits[b.dataset.lim] = !F.limits[b.dataset.lim]; b.setAttribute('aria-pressed', !!F.limits[b.dataset.lim]); }
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const n = (id) => ($(id) ? parseFloat(String($(id).value).replace(',', '.')) : NaN);
+    const age = Math.round(n('#f-age')), h = own ? Math.round(n('#f-h')) : 0, w = own ? Math.round(n('#f-w') * 10) / 10 : 0, city = own ? $('#f-city').value.trim() : '';
+    let lat = own ? cityLat(city) : null; if (own && lat == null && latSel.value !== '') lat = +latSel.value;
+    const err = !(age >= 12 && age <= 90) ? 'Укажи возраст от 12 до 90 лет.' : !own ? '' : !(h >= 120 && h <= 230) ? 'Укажи рост в сантиметрах, от 120 до 230.' : !(w >= 30 && w <= 250) ? 'Укажи вес в килограммах, от 30 до 250.' : lat == null ? 'Впиши город или выбери климатический пояс: от него зависит план по витамину D.' : '';
+    if (err) { $('#f-err').textContent = err; return; }
+    S.profile = { name: $('#f-name').value.trim().slice(0, 24) || 'Герой', sex: F.sex, age, h, w, city, lat, level: F.level, kb: F.kb, days: F.days, limits: F.limits, start: (S.profile && S.profile.start) || Date.now() };
+    F = null; save(); tab = 'today'; render(); window.scrollTo(0, 0); haptic('success');
+  });
+}
+
+/* ================= Звук и голос ================= */
+let actx = null;
+function audioInit() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+function beep(freq = 660, dur = .08, vol = .15, when = 0) { if (!S.set.sound || !actx) return; try { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.value = freq; g.gain.setValueAtTime(vol, actx.currentTime + when); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + when + dur); o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + when); o.stop(actx.currentTime + when + dur + .02); } catch (e) {} }
+function fanfare() { [523, 659, 784, 1047].forEach((f, i) => beep(f, .16, .18, i * .11)); }
+function say(t) { if (!S.set.voice || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(t)); u.lang = 'ru-RU'; u.rate = 1.15; speechSynthesis.speak(u); } catch (e) {} }
+
+/* ================= Счётчик повторений ================= */
+const J = { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27 };
+function angle(a, b, c, W, H) {
+  const ax = (a.x - b.x) * W, ay = (a.y - b.y) * H, cx = (c.x - b.x) * W, cy = (c.y - b.y) * H;
+  const d = Math.hypot(ax, ay) * Math.hypot(cx, cy); if (!d) return 180;
+  return Math.acos(clamp((ax * cx + ay * cy) / d, -1, 1)) * 180 / Math.PI;
+}
+function newCounter(det) { return { det, n: 0, phase: null, ema: null, ext: null, last: 0, combo: 0, held: 0, side: 0, hint: '', range: [{ mn: 999, mx: -1 }, { mn: 999, mx: -1 }], lostT: 0 }; }
+// Один кадр. lm: 33 точки позы. Возвращает {rep, gauge, hint, ok, pts}.
+function step(c, lm, W, H, now) {
+  const d = c.det, out = { rep: false, gauge: 0, hint: '', ok: false, pts: [] };
+  const side = (s) => { const p = d.j.map((k) => lm[J[k] + s]); const vis = Math.min.apply(null, p.map((q) => (q.visibility == null ? 1 : q.visibility))); return { p, vis, a: angle(p[0], p[1], p[2], W, H), s }; };
+  const L = side(0), Rr = side(1);
+  let use;
+  if (d.both && L.vis > .5 && Rr.vis > .5) use = L.a < Rr.a ? L : Rr;
+  else if (d.pickMoving && L.vis > .5 && Rr.vis > .5) { // рабочая рука = та, что двигается с большей амплитудой
+    [L, Rr].forEach((x, i) => { const r = c.range[i]; r.mn = Math.min(r.mn, x.a); r.mx = Math.max(r.mx, x.a); r.mn += .05; r.mx -= .05; });
+    const span = (i) => c.range[i].mx - c.range[i].mn; use = Math.abs(span(0) - span(1)) < 15 ? (c.side ? Rr : L) : span(1) > span(0) ? Rr : L;
+  } else use = Rr.vis > L.vis + .1 ? Rr : L.vis > Rr.vis + .1 ? L : (c.side ? Rr : L);
+  c.side = use.s;
+  if (use.vis < .45) { if (!c.lostT) c.lostT = now; if (now - c.lostT > 800) out.hint = 'Не вижу тебя целиком. Отойди дальше'; return out; }
+  c.lostT = 0; out.pts = use.p;
+  if (d.guard === 'horiz') {
+    const a = lm[J.shoulder + use.s], b = lm[(d.j[2] === 'knee' ? J.knee : J.ankle) + use.s];
+    if (Math.abs(a.y - b.y) * H > Math.abs(a.x - b.x) * W * .7) { out.hint = 'Прими исходное положение лёжа, боком к камере'; c.phase = null; return out; }
+  }
+  out.ok = true;
+  c.ema = c.ema == null ? use.a : c.ema * .55 + use.a * .45;
+  const a = c.ema;
+  if (d.hold) { const good = a >= d.min; if (good && c.lastT) c.held += Math.min(.25, (now - c.lastT) / 1000); c.lastT = now; out.gauge = clamp((a - d.min + 20) / 20, 0, 1); if (!good) out.hint = 'Выровняй тело в линию'; out.holding = good; return out; }
+  out.gauge = d.on === 'hi' ? clamp((d.hi - a) / (d.hi - d.lo), 0, 1) : clamp((d.hi - a) / (d.hi - d.lo), 0, 1);
+  const fire = () => { if (now - c.last < 350) return; c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; out.rep = true; };
+  if (d.on === 'hi') {
+    c.ext = c.ext == null ? a : Math.min(c.ext, a);
+    if (a < d.lo) c.phase = 'lo';
+    else if (a > d.hi) {
+      let top = true;
+      if (d.top === 'wristUp') top = lm[J.wrist + use.s].y < lm[J.shoulder + use.s].y;
+      if (c.phase === 'lo' && top) fire();
+      else if (c.phase !== 'lo' && d.shallow && c.ext < d.hi - (d.hi - d.lo) * .5) out.hint = d.shallow;
+      if (top || c.phase !== 'lo') { c.phase = 'hi'; c.ext = null; }
+    }
+  } else {
+    if (a > d.hi) c.phase = 'hi';
+    else if (a < d.lo) { if (c.phase === 'hi') fire(); c.phase = 'lo'; }
+  }
+  return out;
+}
+
+/* ================= Камера и поза ================= */
+let pose = null, poseLoading = null, stream = null, facing = 'user', raf = 0, lastVT = -1, camFail = '';
+const vid = $('#vid'), ovl = $('#ovl'), camEl = $('#cam');
+function loadPose() {
+  if (pose) return Promise.resolve(pose);
+  if (poseLoading) return poseLoading;
+  poseLoading = (async () => {
+    const m = await import('./vendor/mp/vision_bundle.mjs');
+    const fs = await m.FilesetResolver.forVisionTasks('./vendor/mp/wasm');
+    const mk = (delegate) => m.PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: './vendor/mp/pose_landmarker_lite.task', delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minTrackingConfidence: .5 });
+    try { pose = await mk('GPU'); } catch (e) { pose = await mk('CPU'); }
+    return pose;
+  })();
+  poseLoading.catch(() => { poseLoading = null; });
+  return poseLoading;
+}
+async function camStart() {
+  camStop();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+  vid.srcObject = stream; camEl.classList.toggle('mirror', facing === 'user');
+  await vid.play().catch(() => {});
+}
+function camStop() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } vid.srcObject = null; }
+const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+function draw(lm, res) {
+  const W = vid.videoWidth, H = vid.videoHeight; if (ovl.width !== W) { ovl.width = W; ovl.height = H; }
+  const g = ovl.getContext('2d'); g.clearRect(0, 0, W, H); if (!lm) return;
+  g.lineWidth = Math.max(3, W / 160); g.lineCap = 'round'; g.strokeStyle = 'rgba(255,176,46,.85)';
+  BONES.forEach(([a, b]) => { const p = lm[a], q = lm[b]; if ((p.visibility || 0) < .4 || (q.visibility || 0) < .4) return; g.beginPath(); g.moveTo(p.x * W, p.y * H); g.lineTo(q.x * W, q.y * H); g.stroke(); });
+  if (res && res.pts.length) { g.strokeStyle = res.ok ? '#58D36E' : '#FF4D5E'; g.lineWidth *= 1.6; g.beginPath(); res.pts.forEach((p, i) => (i ? g.lineTo(p.x * W, p.y * H) : g.moveTo(p.x * W, p.y * H))); g.stroke(); g.fillStyle = '#fff'; res.pts.forEach((p) => { g.beginPath(); g.arc(p.x * W, p.y * H, g.lineWidth * .8, 0, 7); g.fill(); }); }
+}
+function loop() {
+  raf = requestAnimationFrame(loop);
+  if (!run || !pose || !stream || vid.readyState < 2 || vid.currentTime === lastVT) return;
+  lastVT = vid.currentTime;
+  let r; try { r = pose.detectForVideo(vid, performance.now()); } catch (e) { return; }
+  const lm = r && r.landmarks && r.landmarks[0];
+  let res = null;
+  if (lm && run.counting && run.c && run.c.det) { res = step(run.c, lm, vid.videoWidth, vid.videoHeight, performance.now()); onStep(res); }
+  else if (!lm && run.counting && run.c && run.c.det) setHint('Встань в кадр целиком', true);
+  draw(lm, res);
+}
+
+/* ================= Ход тренировки ================= */
+let run = null, tickT = 0, wake = null;
+const panel = $('#camPanel');
+const setHint = (t, bad) => { const el = $('#camHint'); if (el.textContent !== t) el.textContent = t; el.classList.toggle('bad', !!bad); };
+function kbMul(id) { return EX[id].kb ? 1 + S.profile.kb / 40 : 1; }
+
+async function startRun(items, title, isPlan) {
+  audioInit(); haptic('medium');
+  run = { items, title, isPlan, i: 0, s: 1, xp: 0, reps: 0, counting: false, c: null, setXp: 0, t0: Date.now(), rest: buildProgram(S.profile).rest };
+  camEl.hidden = false; $('#tabs').hidden = true; camFail = '';
+  try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  showPanel('<h2>Готовлю камеру</h2><p>Разреши доступ к камере. Видео не записывается и никуда не отправляется: поза считается прямо в телефоне.</p>');
+  const needCam = items.some((it) => EX[it.ex].det);
+  try { await camStart(); if (needCam) await loadPose(); }
+  catch (e) { camFail = e && e.message === 'nocam' ? 'Камера недоступна в этом браузере.' : 'Нет доступа к камере или не загрузился счётчик.'; }
+  if (!run) return;
+  cancelAnimationFrame(raf); loop(); clearInterval(tickT); tickT = setInterval(tick, 250);
+  beginSet();
+}
+function cur() { return run.items[run.i]; }
+function beginSet() {
+  const it = cur(), ex = EX[it.ex], auto = ex.det && !camFail;
+  run.c = newCounter(auto ? ex.det : null); run.setXp = 0; run.counting = false; run.hit = false; run.manualHold = false; run.lastAct = 0; run.shown = 0;
+  $('#camTitle').textContent = ex.name; $('#camSub').textContent = 'Подход ' + run.s + ' из ' + it.sets + (run.items.length > 1 ? ' · упр. ' + (run.i + 1) + '/' + run.items.length : '');
+  $('#camTarget').textContent = '/ ' + it.n + unit(it.ex); $('#camN').textContent = '0'; $('#camN').classList.remove('hit'); $('#camCombo').textContent = ''; $('#camXp').textContent = '+0 XP'; $('#camGauge').style.width = '0%'; setHint('');
+  const plus = $('#camPlus'); plus.textContent = ex.hold ? (auto ? 'Таймер вручную' : 'Старт таймера') : '+1 вручную'; plus.hidden = false;
+  let n = 5;
+  const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
+  const show = () => showPanel('<span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="huge">' + n + '</div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
+  show(); clearInterval(run.cd);
+  run.cd = setInterval(() => { n--; if (n <= 0) { go(); return; } beep(440, .06); show(); }, 1000);
+}
+function go() { if (!run) return; clearInterval(run.cd); hidePanel(); run.counting = true; run.lastAct = Date.now(); beep(880, .2, .2); say('Начали'); }
+function onStep(res) {
+  const it = cur(), ex = EX[it.ex], c = run.c;
+  $('#camGauge').style.width = Math.round(res.gauge * 100) + '%';
+  setHint(res.hint, !res.ok);
+  if (res.rep) onRep();
+  if (ex.hold && c.det) { const sec = Math.floor(c.held); if (sec !== run.shown) { run.shown = sec; holdTick(sec); } }
+}
+function addXp(base) { const g = base * kbMul(cur().ex) * (1 + Math.min(run.c.combo, 25) / 50) * (1 + streakPct() / 100); run.setXp += g; $('#camXp').textContent = '+' + Math.round(run.setXp) + ' XP'; }
+function onRep() {
+  const it = cur(), ex = EX[it.ex], c = run.c, el = $('#camN');
+  run.lastAct = Date.now(); addXp(ex.xp);
+  el.textContent = c.n; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  $('#camCombo').textContent = c.combo >= 3 ? 'комбо ×' + c.combo : '';
+  haptic('medium'); beep(560 + Math.min(c.combo, 12) * 30, .07);
+  if (c.n === it.n) { run.hit = true; el.classList.add('hit'); fanfare(); say('Цель! ' + c.n); haptic('success'); setTimeout(() => setHint('Цель взята. Можешь добавить сверху'), 50); }
+  else say(c.n);
+}
+function holdTick(sec) {
+  const it = cur(), el = $('#camN'); el.textContent = sec; run.lastAct = Date.now(); run.c.combo = Math.floor(sec / 5); addXp(EX[it.ex].xp);
+  if (sec === it.n) { run.hit = true; el.classList.add('hit'); fanfare(); say('Цель!'); haptic('success'); } else if (sec % 10 === 0 && sec) { say(sec); beep(700, .08); }
+}
+function tick() {
+  if (!run || !run.counting) return;
+  const c = run.c, it = cur(), ex = EX[it.ex];
+  if (run.manualHold) { c.held += .25; const sec = Math.floor(c.held); if (sec !== run.shown) { run.shown = sec; holdTick(sec); } if (c.held >= it.n + .5 && !c.det) finishSet(); return; }
+  // цель взята и 4 секунды нет движения: завершаем подход без рук
+  if (run.hit && c.det && Date.now() - run.lastAct > 4000) finishSet();
+}
+function commitSet() {
+  const it = cur(), ex = EX[it.ex], c = run.c, amount = ex.hold ? Math.floor(c.held) : c.n;
+  run.counting = false; run.manualHold = false;
+  if (amount > 0) {
+    const d = today(), xp = Math.round(run.setXp + (amount >= it.n ? 15 : 0));
+    d.reps[it.ex] = (d.reps[it.ex] || 0) + amount; S.totals[it.ex] = (S.totals[it.ex] || 0) + amount;
+    if (ex.kb && !ex.hold) S.kg += amount * S.profile.kb;
+    Object.keys(ex.g).forEach((g) => { S.groups[g] = (S.groups[g] || 0) + xp * ex.g[g]; });
+    run.xp += xp; run.reps += ex.hold ? 0 : amount; grant(xp, null, it.ex, amount);
+  }
+  return amount;
+}
+function finishSet() {
+  if (!run || !run.counting) return;
+  const it = cur(), ex = EX[it.ex], amount = commitSet();
+  const last = run.s >= it.sets && run.i >= run.items.length - 1;
+  if (last) return finishRun(true);
+  if (run.s < it.sets) run.s++; else { run.i++; run.s = 1; }
+  const nx = cur(); let left = run.rest;
+  const show = () => showPanel('<span class="eyebrow">Отдых</span><div class="huge">' + left + '</div><p>' + (amount > 0 ? 'Подход засчитан: <b>' + amount + (ex.hold ? ' с' : '') + '</b>' + (amount >= it.n ? ' · цель взята, +15 XP' : '') : 'Подход пропущен') + '</p><p>Дальше: <b>' + esc(EX[nx.ex].name) + '</b>, подход ' + run.s + ' из ' + nx.sets + ', цель ' + nx.n + (EX[nx.ex].hold ? ' с' : '') + '</p><div class="col"><button class="btn fire" data-a="skip-rest">Я готов</button><button class="btn" data-a="more-rest">+20 секунд</button></div>');
+  show(); clearInterval(run.cd);
+  run.restAdd = (n) => { left += n; show(); };
+  run.cd = setInterval(() => { left--; if (left <= 0) { clearInterval(run.cd); beginSet(); return; } if (left <= 3) beep(440, .06); show(); }, 1000);
+}
+function finishRun(complete) {
+  if (!run) return;
+  clearInterval(run.cd); clearInterval(tickT); run.counting = false;
+  const r = run, before = S.xp;
+  if (complete && r.xp > 0) { S.sessions++; if (r.isPlan) today().done = 1; grant(r.isPlan ? 100 : 30, 'done'); r.xp += S.xp - before; }
+  const li = lvlInfo(S.xp), mins = Math.max(1, Math.round((Date.now() - r.t0) / 6e4));
+  if (r.xp <= 0) return closeCam();
+  if (complete) { fanfare(); say('Тренировка завершена'); }
+  showPanel('<span class="eyebrow">' + esc(r.title) + '</span><h2>' + (complete ? 'Выковано!' : 'Тренировка прервана') + '</h2><div class="stats"><div><b>+' + fmtN(r.xp) + '</b><span>опыта</span></div><div><b>' + r.reps + '</b><span>повторений</span></div><div><b>' + mins + '</b><span>минут</span></div></div><div class="col"><div class="small muted">Уровень ' + li.L + ' · ' + rankOf(li.L) + '</div>' + bar(li.pct, 'gold') + '<p style="max-width:none">' + (complete ? 'В течение часа съешь 25–40 г белка и выпей воды. Серия: ' + S.streak.n + ' дн.' : 'Опыт за сделанные подходы сохранён.') + '</p><button class="btn fire big" data-a="cam-close">Забрать награду</button></div>');
+}
+function closeCam() {
+  clearInterval(tickT); if (run) clearInterval(run.cd); run = null; cancelAnimationFrame(raf); camStop(); hidePanel(); camEl.hidden = true;
+  try { if (wake) wake.release(); } catch (e) {} wake = null;
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  render();
+}
+function showPanel(html) { panel.innerHTML = html; panel.hidden = false; }
+function hidePanel() { panel.hidden = true; panel.innerHTML = ''; }
+
+/* ================= События ================= */
+document.addEventListener('click', (e) => {
+  const tb = e.target.closest('#tabs button'); if (tb) { tab = tb.dataset.tab; render(); window.scrollTo(0, 0); haptic('light'); return; }
+  const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
+  if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
+  else if (a === 'free') { const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
+  else if (a === 'skip-count') go();
+  else if (a === 'cam-done') finishSet();
+  else if (a === 'cam-plus') {
+    if (!run || !run.counting) return; const ex = EX[cur().ex];
+    if (ex.hold) { run.manualHold = !run.manualHold; run.c.det = null; b.textContent = run.manualHold ? 'Пауза' : 'Старт таймера'; setHint(run.manualHold ? '' : 'Таймер на паузе'); }
+    else { const c = run.c, now = performance.now(); c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; onRep(); }
+  }
+  else if (a === 'skip-rest') { clearInterval(run.cd); beginSet(); }
+  else if (a === 'more-rest') run.restAdd(20);
+  else if (a === 'cam-exit') { if (!run) return; clearInterval(run.cd); if (run.counting) commitSet(); finishRun(false); }
+  else if (a === 'cam-close') closeCam();
+  else if (a === 'cam-flip') { facing = facing === 'user' ? 'environment' : 'user'; camStart().catch(() => { setHint('Вторая камера недоступна', true); }); }
+  else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
+  else if (a === 'tg-sound') { S.set.sound = !S.set.sound; save(); render(); }
+  else if (a === 'edit') { F = null; $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); window.scrollTo(0, 0); }
+  else if (a === 'cancel-edit') { F = null; render(); }
+  else if (a === 'rb-per') { RB.period = b.dataset.v; RB.data = null; render(); }
+  else if (a === 'hide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: true } }).then(() => { RB.data = null; render(); }).catch(() => {}); }
+  else if (a === 'invite') { const u = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/' + BOT) + '&text=' + encodeURIComponent('Заходи в Кузню: камера считает повторения, а мы меряемся в рейтинге.'); try { tg.openTelegramLink(u); } catch (e) { window.open(u, '_blank'); } }
+  else if (a === 'reset') { if (b.dataset.sure) { S = blank(); outbox = []; outSave(); save(); if (online) api('/api/reset', { method: 'POST' }).catch(() => {}); F = null; RB.data = null; render(); } else { b.dataset.sure = 1; b.textContent = 'Точно? Нажми ещё раз'; } }
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'rb-ex') { RB.ex = e.target.value; if (RB.ex === 'streak') RB.period = 'week'; else if (RB.ex !== 'xp' && RB.period === 'all') RB.period = 'month'; RB.data = null; render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && run && run.counting && run.manualHold) run.manualHold = false; });
+
+/* ================= Запуск ================= */
+load();
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0E0F13'); tg.setBackgroundColor && tg.setBackgroundColor('#0E0F13'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
+async function boot() {
+  if (ME) render(); else app.innerHTML = '<div style="margin:auto;text-align:center"><h1 style="font-size:44px;color:var(--fire2)">Кузня</h1><p class="muted">Разжигаю горн…</p></div>';
+  const wasOwner = isOwner(), lm = mondayOf(Date.now() - 7 * 864e5), lw = dayKey(lm);
+  let adopted = false;
+  try {
+    const r = await Promise.race([api('/api/me?lastFrom=' + lw + '&lastTo=' + dayKey(lm.getTime() + 6 * 864e5)), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 7000))]);
+    online = true; BOT = r.bot || ''; setMe(r.me);
+    if (r.state && r.state.v === 1 && (r.state.t || 0) > (S.t || 0) && !run) { S = Object.assign(blank(), r.state); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} adopted = true; }
+    else if (S.t && (!r.state || S.t > (r.state.t || 0))) pushState();
+    if (r.league && r.league.rank <= 3 && S.profile && !(S.league || {})[lw]) { S.league = S.league || {}; S.league[lw] = r.league.rank; const prize = [300, 200, 100][r.league.rank - 1]; toast('Лига недели: ' + r.league.rank + ' место', '+' + prize + ' XP'); grant(prize, 'bonus'); adopted = true; }
+    flush();
+  } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
+  if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
+}
+boot();
+window.__kuznya = { step, newCounter, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
