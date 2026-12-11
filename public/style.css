@@ -84,8 +84,18 @@ h1,h2,h3{font-family:var(--display);font-weight:400;margin:0;line-height:1.05;te
 .skill .bar{grid-column:1/-1}
 
 /* gym list */
-.gymitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;width:100%;padding:13px 14px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
-.gymitem b{display:block;font-size:16px} .gymitem .go{font-family:var(--display);color:var(--fire2);font-size:13px}
+.gymitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px 10px 10px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.gymitem .gi{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;align-items:center;text-align:left;min-width:0}
+.gymitem b{display:block;font-size:16px}
+.gymitem .go{font-family:var(--display);color:#1A0E05;background:var(--fire2);font-size:13px;border-radius:10px;padding:10px 12px;text-transform:uppercase}
+canvas.demo{display:block;flex:0 0 auto;background:var(--raise);border-radius:12px}
+.how{text-align:left;text-decoration:underline dotted var(--muted);text-underline-offset:4px}
+#sheet{position:fixed;inset:0;z-index:60;background:rgba(6,7,9,.82);backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;overflow:auto}
+.sheet-card{background:var(--surface);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 18px calc(18px + var(--safe-b));width:100%;max-width:520px;display:flex;flex-direction:column;gap:12px;text-align:center;max-height:100%;overflow:auto}
+.sheet-card h2{font-size:26px}
+.demo-stage{display:flex;justify-content:center}
+.demo-stage canvas.demo{background:var(--bg);border:1px solid var(--line);border-radius:18px}
+.cam-panel canvas.demo{background:rgba(24,26,33,.9)}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
 
 /* plan */

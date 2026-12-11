@@ -1,4 +1,5 @@
 // Кузня: Telegram Mini App. Счётчик повторений по камере + игровая прокачка + личный план.
+import { startDemos, demoTag } from './demos.js';
 const tg = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData !== undefined ? window.Telegram.WebApp : null;
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -59,6 +60,7 @@ const EX = {
   birddog: { name: 'Птица-собака', xp: 3, g: { stab: .7, core: .3 }, cue: 'Рука и противоположная нога. Таз не качается' },
   tgu:     { name: 'Турецкий подъём', kb: 1, xp: 12, g: { stab: .5, push: .3, core: .2 }, cue: 'Смотри на гирю. Медленно, по фазам. Начни с лёгкой гири' },
 };
+const MISTAKE = { squat: 'Колени заваливаются внутрь, пятки отрываются от пола.', goblet: 'Спина округляется внизу, локти расходятся в стороны.', pushup: 'Таз провисает или торчит вверх, локти смотрят строго в стороны.', swing: 'Приседаешь вместо наклона и тянешь гирю руками, а не тазом.', deadlift: 'Круглая поясница и гиря далеко от ног.', lunge: 'Переднее колено уходит внутрь, корпус падает вперёд.', bridge: 'Прогиб в пояснице вместо работы ягодиц.', press: 'Прогиб в пояснице и рука уходит вперёд, а не вверх.', row: 'Рывок корпусом и округлённая спина.', plank: 'Провисшая поясница и задранная голова.', sideplank: 'Таз опускается и заваливается назад.', vacuum: 'Задержка на вдохе вместо выдоха, напряжённые плечи.', deadbug: 'Поясница отрывается от пола, когда нога уходит вниз.', birddog: 'Таз разворачивается, нога взлетает выше корпуса.', tgu: 'Спешка и взгляд не на гирю. Локоть рабочей руки согнут.' };
 const GROUPS = { legs: ['Ноги и ягодицы', 'out'], push: ['Грудь и плечи', 'out'], pull: ['Спина', 'out'], core: ['Глубокий кор', 'in'], stab: ['Стабилизаторы', 'in'] };
 const exIsInner = (id) => { const g = EX[id].g; return (g.core || 0) + (g.stab || 0) >= .5; };
 const unit = (id) => (EX[id].hold ? 'с' : '');
@@ -242,7 +244,7 @@ function viewToday() {
   const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
   return hud() + streakCard() +
     '<div class="card mission"><div class="row between"><span class="eyebrow">' + (w.rest ? 'День отдыха' : 'Миссия дня') + (prog.deload ? ' · разгрузка' : '') + '</span><span class="small muted">' + esc(w.tag) + '</span></div><h2 style="margin-top:6px">' + esc(w.name) + '</h2>' +
-    '<div class="exlist">' + w.items.map((it) => '<div class="exrow"><span>' + esc(EX[it.ex].name) + '</span><span class="num">' + target(it) + '</span></div>').join('') + '</div>' +
+    '<div class="exlist">' + w.items.map((it) => '<div class="exrow"><button class="how" data-a="how" data-ex="' + it.ex + '">' + esc(EX[it.ex].name) + '</button><span class="num">' + target(it) + '</span></div>').join('') + '</div>' +
     '<button class="btn fire big block" data-a="start-day">' + (d.done ? 'Повторить' : w.rest ? 'Лёгкий комплекс' : 'В бой') + '</button>' +
     (d.done ? '<div class="small" style="color:var(--good);margin-top:8px;text-align:center">Сегодня выполнено. Отдыхай и ешь белок.</div>' : '') + '</div>' +
     '<div class="card boss' + (b.dead ? ' dead' : '') + '"><div class="face">' + b.face + '</div><div><div class="row between"><h3>' + esc(b.name) + '</h3><span class="num small">' + (b.dead ? 'повержен' : fmtN(b.hp - b.dmg) + ' HP') + '</span></div><div class="small muted" style="margin:3px 0 6px">Босс недели. Каждое очко опыта бьёт его.</div>' + bar(100 - b.dmg / b.hp * 100, 'hp') + '</div></div>' +
@@ -283,13 +285,13 @@ function viewRank() {
 }
 function viewGym() {
   const p = S.profile;
-  const items = Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<button class="gymitem" data-a="free" data-ex="' + id + '"><span><b>' + esc(EX[id].name) + '</b><span class="small muted">' + esc(EX[id].cue) + '</span><span class="tags">' + tagOf(id) + '</span></span><span class="go">Старт</span></button>').join('');
-  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Где стоит метка «камера», повторения считаются сами.</p>' + items;
+  const items = Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<div class="gymitem"><button class="gi" data-a="how" data-ex="' + id + '" aria-label="Как делать: ' + esc(EX[id].name) + '">' + demoTag(id, 72) + '<span><b>' + esc(EX[id].name) + '</b><span class="small muted">' + esc(EX[id].cue) + '</span><span class="tags">' + tagOf(id) + '</span></span></button><button class="go" data-a="free" data-ex="' + id + '">Старт</button></div>').join('');
+  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Нажми на упражнение, чтобы посмотреть технику. Где стоит метка «камера», повторения считаются сами.</p>' + items;
 }
 function viewPlan() {
   const p = S.profile, prog = buildProgram(p), pl = isOwner() ? plan(p) : null, m = mondayOf(), ti = wdIdx();
   const week = prog.week.map((w, i) => { const dk = dayKey(m.getTime() + i * 864e5), done = S.days[dk] && S.days[dk].done; return '<div class="wd' + (w.rest ? '' : ' train') + (i === ti ? ' today' : '') + (done ? ' done' : '') + '">' + WD[i] + '<b>' + (w.rest ? '·' : w.name.split(' ')[0].slice(0, 5)) + '</b></div>'; }).join('');
-  const days = prog.week.map((w, i) => w.rest ? '' : '<div class="card"><div class="row between"><h3 style="font-size:17px">' + WD[i] + ' · ' + esc(w.name) + '</h3><button class="link" data-a="start-wd" data-i="' + i + '">Начать</button></div><div class="exlist" style="margin-bottom:0">' + w.items.map((it) => '<div class="exrow"><span>' + esc(EX[it.ex].name) + '</span><span class="num">' + target(it) + '</span></div>').join('') + '</div></div>').join('');
+  const days = prog.week.map((w, i) => w.rest ? '' : '<div class="card"><div class="row between"><h3 style="font-size:17px">' + WD[i] + ' · ' + esc(w.name) + '</h3><button class="link" data-a="start-wd" data-i="' + i + '">Начать</button></div><div class="exlist" style="margin-bottom:0">' + w.items.map((it) => '<div class="exrow"><button class="how" data-a="how" data-ex="' + it.ex + '">' + esc(EX[it.ex].name) + '</button><span class="num">' + target(it) + '</span></div>').join('') + '</div></div>').join('');
   return '<h2 style="font-size:28px">План под тебя</h2><p class="muted small" style="margin:-6px 0 0">' + p.age + ' лет' + (isOwner() ? ' · ' + p.h + ' см · ' + p.w + ' кг' + (p.city ? ' · ' + esc(p.city) : '') : '') + (p.kb ? ' · гиря ' + p.kb + ' кг' : ' · без гири') + '</p>' +
     '<div class="week">' + week + '</div>' + (prog.deload ? '<div class="warn">Разгрузочная неделя: объём снижен, чтобы тело догнало нагрузку.</div>' : '') + days + (!isOwner() ? '' :
     '<div class="card"><span class="eyebrow">Питание</span><h3 style="font-size:18px;margin:6px 0 10px">' + esc(pl.mode) + '</h3><div class="kv"><div><b>' + fmtN(pl.kcal) + '</b><span>ккал в день</span></div><div><b>' + pl.prot + ' г</b><span>белок</span></div><div><b>' + pl.fat + ' г</b><span>жиры</span></div><div><b>' + pl.carb + ' г</b><span>углеводы</span></div><div><b>' + String(pl.water).replace('.', ',') + ' л</b><span>вода, +0,5 л в день тренировки</span></div></div><p class="small muted" style="margin:10px 0 0">Расчёт по формуле Миффлина — Сан Жеора: обмен покоя ' + fmtN(pl.bmr) + ' ккал, расход с тренировками ' + fmtN(pl.tdee) + ' ккал. Через две недели сверься с весами и зеркалом и поправь на 100–150 ккал.</p></div>' +
@@ -489,11 +491,11 @@ function beginSet() {
   $('#camTitle').textContent = ex.name; $('#camSub').textContent = 'Подход ' + run.s + ' из ' + it.sets + (run.items.length > 1 ? ' · упр. ' + (run.i + 1) + '/' + run.items.length : '');
   $('#camTarget').textContent = '/ ' + it.n + unit(it.ex); $('#camN').textContent = '0'; $('#camN').classList.remove('hit'); $('#camCombo').textContent = ''; $('#camXp').textContent = '+0 XP'; $('#camGauge').style.width = '0%'; setHint('');
   const plus = $('#camPlus'); plus.textContent = ex.hold ? (auto ? 'Таймер вручную' : 'Старт таймера') : '+1 вручную'; plus.hidden = false;
-  let n = 5;
+  let n = 7;
   const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (ex.det && camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
-  const show = () => showPanel('<span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="huge">' + n + '</div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
-  show(); clearInterval(run.cd);
-  run.cd = setInterval(() => { n--; if (n <= 0) { go(); return; } beep(440, .06); show(); }, 1000);
+  showPanel('<span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="row" style="gap:18px">' + demoTag(it.ex, 150) + '<div class="huge" id="cdN">' + n + '</div></div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
+  clearInterval(run.cd);
+  run.cd = setInterval(() => { n--; if (n <= 0) { go(); return; } beep(440, .06); const el = $('#cdN'); if (el) el.textContent = n; }, 1000);
 }
 function go() { if (!run) return; clearInterval(run.cd); hidePanel(); run.counting = true; run.lastAct = Date.now(); beep(880, .2, .2); say('Начали'); }
 function onStep(res) {
@@ -567,12 +569,26 @@ function closeCam() {
 function showPanel(html) { panel.innerHTML = html; panel.hidden = false; }
 function hidePanel() { panel.hidden = true; panel.innerHTML = ''; }
 
+/* ================= Подсказка по технике ================= */
+function showHow(id) {
+  const ex = EX[id]; let el = $('#sheet');
+  if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
+  el.innerHTML = '<div class="sheet-card" role="dialog" aria-label="' + esc(ex.name) + '"><div class="demo-stage">' + demoTag(id, 230) + '</div><h2>' + esc(ex.name) + '</h2><div class="tags" style="justify-content:center">' + tagOf(id) + '</div>' +
+    '<ul class="list" style="text-align:left"><li><b>Как делать.</b> ' + esc(ex.cue) + '.</li><li><b>Частая ошибка.</b> ' + esc(MISTAKE[id] || '') + '</li>' + (ex.det ? '<li><b>Камера.</b> Поставь телефон: ' + esc(ex.view) + '. Оранжевая линия на схеме показывает суставы, по которым идёт счёт.</li>' : '<li><b>Счёт.</b> ' + (ex.hold ? 'Таймер запускается кнопкой.' : 'Повторения отмечаются кнопкой «+1».') + '</li>') + '</ul>' +
+    '<div style="display:flex;flex-direction:column;gap:8px"><button class="btn fire block" data-a="free" data-ex="' + id + '">Начать упражнение</button><button class="btn block" data-a="how-close">Закрыть</button></div></div>';
+  el.hidden = false;
+}
+const hideHow = () => { const el = $('#sheet'); if (el) { el.hidden = true; el.innerHTML = ''; } };
+
 /* ================= События ================= */
 document.addEventListener('click', (e) => {
+  if (e.target.id === 'sheet') { hideHow(); return; }
   const tb = e.target.closest('#tabs button'); if (tb) { tab = tb.dataset.tab; render(); window.scrollTo(0, 0); haptic('light'); return; }
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
-  else if (a === 'free') { const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
+  else if (a === 'how') showHow(b.dataset.ex);
+  else if (a === 'how-close') hideHow();
+  else if (a === 'free') { hideHow(); const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
   else if (a === 'skip-count') go();
   else if (a === 'skip-prep') { if (run && run.skipPrep) run.skipPrep(); }
   else if (a === 'cam-done') finishSet();
@@ -615,6 +631,6 @@ async function boot() {
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
 }
-boot();
+boot(); startDemos();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
 window.__kuznya = { step, newCounter, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
