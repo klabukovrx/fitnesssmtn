@@ -409,6 +409,8 @@ function step(c, lm, W, H, now) {
 /* ================= Камера и поза ================= */
 let pose = null, poseLoading = null, stream = null, facing = 'user', raf = 0, lastVT = -1, camFail = '';
 const vid = $('#vid'), ovl = $('#ovl'), camEl = $('#cam');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 function loadPose() {
   if (pose) return Promise.resolve(pose);
   if (poseLoading) return poseLoading;
@@ -416,7 +418,10 @@ function loadPose() {
     const m = await import('./vendor/mp/vision_bundle.mjs');
     const fs = await m.FilesetResolver.forVisionTasks('./vendor/mp/wasm');
     const mk = (delegate) => m.PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: './vendor/mp/pose_landmarker_lite.task', delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minTrackingConfidence: .5 });
-    try { pose = await mk('GPU'); } catch (e) { pose = await mk('CPU'); }
+    // На iPhone графический режим может зависнуть без ошибки, поэтому там сразу считаем на процессоре.
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (tg && tg.platform === 'ios') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) pose = await mk('CPU');
+    else { try { pose = await withTimeout(mk('GPU'), 12000); } catch (e) { pose = await mk('CPU'); } }
     return pose;
   })();
   poseLoading.catch(() => { poseLoading = null; });
@@ -427,7 +432,7 @@ async function camStart() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
   stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
   vid.srcObject = stream; camEl.classList.toggle('mirror', facing === 'user');
-  await vid.play().catch(() => {});
+  await Promise.race([vid.play().catch(() => {}), sleep(2500)]);
 }
 function camStop() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } vid.srcObject = null; }
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
@@ -461,23 +466,31 @@ async function startRun(items, title, isPlan) {
   run = { items, title, isPlan, i: 0, s: 1, xp: 0, reps: 0, counting: false, c: null, setXp: 0, t0: Date.now(), rest: buildProgram(S.profile).rest };
   camEl.hidden = false; $('#tabs').hidden = true; camFail = '';
   try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-  showPanel('<h2>Готовлю камеру</h2><p>Разреши доступ к камере. Видео не записывается и никуда не отправляется: поза считается прямо в телефоне.</p>');
   const needCam = items.some((it) => EX[it.ex].det);
-  try { await camStart(); if (needCam) await loadPose(); }
-  catch (e) { camFail = e && e.message === 'nocam' ? 'Камера недоступна в этом браузере.' : 'Нет доступа к камере или не загрузился счётчик.'; }
-  if (!run) return;
+  const prep = (title, text) => showPanel('<h2>' + title + '</h2><p>' + text + '</p>' + (needCam ? '<button class="btn" data-a="skip-prep">Не ждать, считать кнопкой</button>' : ''));
+  prep('Готовлю камеру', 'Разреши доступ к камере. Видео не записывается и никуда не отправляется: поза считается прямо в телефоне.');
+  const me = run; let skip; const skipped = new Promise((r) => { skip = r; }); run.skipPrep = () => skip('skip');
+  try {
+    const cam = await Promise.race([withTimeout(camStart(), 20000).then(() => 'ok'), skipped]);
+    if (cam === 'ok' && needCam && !pose) {
+      prep('Загружаю счётчик', 'Камера включена. Скачиваю модуль распознавания позы: 15 МБ, в первый раз до минуты, потом открывается сразу.');
+      const r = await Promise.race([withTimeout(loadPose(), 60000).then(() => 'ok'), skipped]);
+      if (r === 'skip') camFail = 'Счётчик ещё загружается.';
+    } else if (cam === 'skip') camFail = 'Камера не включилась.';
+  } catch (e) { camFail = e && e.message === 'nocam' ? 'Камера недоступна в этом браузере.' : e && e.message === 'timeout' ? 'Счётчик не успел загрузиться.' : 'Нет доступа к камере или не загрузился счётчик.'; }
+  if (run !== me) return;
   cancelAnimationFrame(raf); loop(); clearInterval(tickT); tickT = setInterval(tick, 250);
   beginSet();
 }
 function cur() { return run.items[run.i]; }
 function beginSet() {
-  const it = cur(), ex = EX[it.ex], auto = ex.det && !camFail;
+  const it = cur(), ex = EX[it.ex], auto = !!(ex.det && pose && stream);
   run.c = newCounter(auto ? ex.det : null); run.setXp = 0; run.counting = false; run.hit = false; run.manualHold = false; run.lastAct = 0; run.shown = 0;
   $('#camTitle').textContent = ex.name; $('#camSub').textContent = 'Подход ' + run.s + ' из ' + it.sets + (run.items.length > 1 ? ' · упр. ' + (run.i + 1) + '/' + run.items.length : '');
   $('#camTarget').textContent = '/ ' + it.n + unit(it.ex); $('#camN').textContent = '0'; $('#camN').classList.remove('hit'); $('#camCombo').textContent = ''; $('#camXp').textContent = '+0 XP'; $('#camGauge').style.width = '0%'; setHint('');
   const plus = $('#camPlus'); plus.textContent = ex.hold ? (auto ? 'Таймер вручную' : 'Старт таймера') : '+1 вручную'; plus.hidden = false;
   let n = 5;
-  const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
+  const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (ex.det && camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
   const show = () => showPanel('<span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="huge">' + n + '</div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
   show(); clearInterval(run.cd);
   run.cd = setInterval(() => { n--; if (n <= 0) { go(); return; } beep(440, .06); show(); }, 1000);
@@ -561,6 +574,7 @@ document.addEventListener('click', (e) => {
   if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
   else if (a === 'free') { const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
   else if (a === 'skip-count') go();
+  else if (a === 'skip-prep') { if (run && run.skipPrep) run.skipPrep(); }
   else if (a === 'cam-done') finishSet();
   else if (a === 'cam-plus') {
     if (!run || !run.counting) return; const ex = EX[cur().ex];
@@ -602,4 +616,5 @@ async function boot() {
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
 }
 boot();
+setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
 window.__kuznya = { step, newCounter, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
