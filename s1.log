@@ -1,3 +1,0 @@
-(node:602) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-listening on 3112 (dev auth)
