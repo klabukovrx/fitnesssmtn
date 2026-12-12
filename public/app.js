@@ -49,6 +49,8 @@ const pixMan = (filled) => { const r = [[3, 0, 3, 3], [2, 4, 5, 5], [0, 4, 1, 5]
 // Экран ожидания: пустые рамки с диагональю и служебными строками
 const frameFx = (n, caption, cls) => '<div class="frames ' + (cls || '') + '" role="status"><div class="fr-head"><span>···<br>Сеть «Кузня»<br>Синхронизация подтверждена</span><span>Терминалы связи подключены</span></div><div class="fr-row">' +
   Array.from({ length: n }, (_, i) => '<div class="fr" style="animation-delay:' + i * .18 + 's"><span>[Связь устанавливается]<br>Идентификатор бойца . . . защищён<br>[Узел ' + String.fromCharCode(65 + i) + (54 + i * 7) + ']</span></div>').join('') + '</div><div class="fr-cap">' + caption + '<span class="dots3"></span></div></div>';
+// Зелёный «кинескоп» для ожидания камеры: падающие пиксели, крупная надпись, вращающийся значок
+const crtFx = (title) => '<div class="crt" role="status"><canvas class="crt-rain" data-rain="1" aria-hidden="true"></canvas><div class="crt-in"><div class="crt-word">Загрузка</div><svg class="crt-ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M17 6h14l11 11v14L31 42H17L6 31V17z" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="24" r="7" fill="none" stroke="currentColor" stroke-width="4"/><g class="crt-spin"><path d="M24 12a12 12 0 0 1 12 12M24 36a12 12 0 0 1-12-12" fill="none" stroke="currentColor" stroke-width="3"/><path d="M36 28l-4-5h8zM12 20l4 5H8z" fill="currentColor"/></g></svg><div class="crt-line">&gt; ' + title + '<span class="dots3"></span></div></div></div>';
 const linkFx = (l1, l2) => '<div class="link-fx">' + pixMan(false) + '<i class="wire"></i>' + pixMan(true) + '</div><div class="term">' + l1 + '<span class="dots3"></span>' + (l2 ? '<br>' + l2 : '') + '</div>';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad = (n) => ('0' + n).slice(-2);
@@ -559,7 +561,7 @@ async function startRun(items, title, isPlan) {
   camEl.hidden = false; $('#tabs').hidden = true; camFail = '';
   try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
   const needCam = items.some((it) => EX[it.ex].det);
-  const prep = (title, text) => showPanel(linkFx(title, '') + '<p>' + text + '</p>' + (needCam ? '<button class="btn" data-a="skip-prep">Не ждать, считать кнопкой</button>' : ''));
+  const prep = (title, text) => showPanel(crtFx(title) + '<p>' + text + '</p>' + (needCam ? '<button class="btn" data-a="skip-prep">Не ждать, считать кнопкой</button>' : ''));
   prep('Поиск камеры', 'Разреши доступ к камере. Видео не записывается и никуда не отправляется: поза считается прямо в телефоне.');
   const me = run; let skip; const skipped = new Promise((r) => { skip = r; }); run.skipPrep = () => skip('skip');
   try {

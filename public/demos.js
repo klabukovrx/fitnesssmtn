@@ -92,13 +92,21 @@ function drawBanner(cv, tick) {
   for (let i = 0; i < fg.length; i += 4) if (fg[i + 3] > 90) { out.data[i] = out.data[i + 1] = out.data[i + 2] = 245; }
   g.putImageData(out, 0, 0);
 }
+// Падающие пиксельные «капли» для зелёного экрана загрузки
+const drops = [];
+function drawRain(cv, t) {
+  const W = 96, H = 44; if (cv.width !== W) { cv.width = W; cv.height = H; }
+  if (!drops.length) { const r = hash('rain'); for (let i = 0; i < 70; i++) drops.push([Math.floor(r() * W / 3) * 3, r() * H, 4 + r() * 9, Math.floor(r() * 3)]); }
+  const g = cv.getContext('2d'); g.fillStyle = '#041204'; g.fillRect(0, 0, W, H);
+  drops.forEach((d, i) => { const y = Math.floor((d[1] + t / 1000 * d[2]) % (H + 6)) - 4; g.fillStyle = i % 5 ? '#3DF04A' : '#1E8A28'; g.fillRect(d[0], y, 2, 3); if (d[3] === 1) g.fillRect(d[0] - 1, y, 4, 1); if (d[3] === 2) g.fillRect(d[0] - 1, y + 2, 2, 1); });
+}
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
 let started = false;
 export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';
