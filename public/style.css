@@ -439,3 +439,19 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .cmark{width:18px;height:18px;border:1.5px solid #6A6E78;display:grid;place-items:center;font-size:12px;font-weight:700}
 .crow.got .cmark{background:#D9F23A;border-color:#D9F23A;color:#111214}
 .gl{display:block;flex:none;background:none;border:0}
+
+/* Экран ожидания: тёмное поле, тонкие рамки с диагональю, мелкие служебные строки */
+.bootfx{position:fixed;inset:0;z-index:5;background:radial-gradient(120% 80% at 50% 45%,#2A2B31,#17181C);display:flex;align-items:center;padding:20px 14px}
+.frames{width:100%;color:#B9BDCC;font-size:8.5px;line-height:1.45;text-transform:uppercase;letter-spacing:.02em}
+.fr-head{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 8px 8px;border:1px solid #6F7382;border-bottom:0;border-radius:8px 8px 0 0!important;margin-bottom:2px}
+.fr-head span:last-child{align-self:end}
+.fr-row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+.fr{position:relative;aspect-ratio:2/3;border:1px solid #B9BDCC;border-radius:6px!important;display:flex;align-items:flex-end;padding:8px;opacity:0;animation:frIn .5s steps(4) forwards;
+  background:linear-gradient(to top right,transparent calc(50% - .6px),#B9BDCC calc(50% - .6px),#B9BDCC calc(50% + .6px),transparent calc(50% + .6px))}
+.fr-row::before,.fr-row::after{content:none}
+.fr-cap{margin-top:14px;text-align:center;font-size:15px;letter-spacing:.01em;color:#E6E8F2}
+.frames.flat{padding:10px 0}
+.frames.flat .fr{aspect-ratio:5/2}
+.frames.flat .fr-head{display:none}
+@keyframes frIn{0%{opacity:0}40%{opacity:.9}60%{opacity:.3}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.fr{animation:none;opacity:1}}

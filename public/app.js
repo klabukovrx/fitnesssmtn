@@ -46,6 +46,9 @@ function setMe(m) { ME = m; try { localStorage.setItem(KEY + '.me', JSON.stringi
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Пиксельная фигурка (контурная и залитая) и «линия связи» для экранов ожидания.
 const pixMan = (filled) => { const r = [[3, 0, 3, 3], [2, 4, 5, 5], [0, 4, 1, 5], [8, 4, 1, 5], [2, 10, 2, 5], [5, 10, 2, 5]]; return '<svg viewBox="-1 -1 11 17" aria-hidden="true">' + r.map((q) => '<rect class="' + (filled ? 'pix' : 'pix-o') + '" x="' + (q[0] + (filled ? 0 : .5)) + '" y="' + (q[1] + (filled ? 0 : .5)) + '" width="' + (q[2] - (filled ? 0 : 1)) + '" height="' + (q[3] - (filled ? 0 : 1)) + '"/>').join('') + '</svg>'; };
+// Экран ожидания: пустые рамки с диагональю и служебными строками
+const frameFx = (n, caption, cls) => '<div class="frames ' + (cls || '') + '" role="status"><div class="fr-head"><span>···<br>Сеть «Кузня»<br>Синхронизация подтверждена</span><span>Терминалы связи подключены</span></div><div class="fr-row">' +
+  Array.from({ length: n }, (_, i) => '<div class="fr" style="animation-delay:' + i * .18 + 's"><span>[Связь устанавливается]<br>Идентификатор бойца . . . защищён<br>[Узел ' + String.fromCharCode(65 + i) + (54 + i * 7) + ']</span></div>').join('') + '</div><div class="fr-cap">' + caption + '<span class="dots3"></span></div></div>';
 const linkFx = (l1, l2) => '<div class="link-fx">' + pixMan(false) + '<i class="wire"></i>' + pixMan(true) + '</div><div class="term">' + l1 + '<span class="dots3"></span>' + (l2 ? '<br>' + l2 : '') + '</div>';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad = (n) => ('0' + n).slice(-2);
@@ -332,7 +335,7 @@ function viewRank() {
   return head + '<p class="muted small" style="margin:-6px 0 0">В рейтинг идут только повторения, которые посчитала камера. Очки начисляет сервер: за повтор, без надбавки за вес гири. Ручной счёт остаётся в личном прогрессе.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
     '<div class="field"><select id="rb-ex" aria-label="Что сравниваем">' + RB_EX.map((x) => '<option value="' + x[0] + '"' + (x[0] === RB.ex ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
-    '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? linkFx('Поиск соперников', '') : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
+    '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? frameFx(1, 'Поиск соперников', 'flat') : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
     (d && d.me ? '<div class="small muted" style="text-align:center">Твоё место: ' + d.me.rank + ' из ' + d.total + '</div>' : d && d.total ? '<div class="small muted" style="text-align:center">Тебя пока нет в этом списке.</div>' : '') +
     '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам рейтинга за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard() + adminCard();
 }
@@ -690,7 +693,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 load();
 if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#12107A'); tg.setBackgroundColor && tg.setBackgroundColor('#12107A'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
 async function boot() {
-  if (ME) render(); else app.innerHTML = '<div style="margin:auto;text-align:center">' + linkFx('Поиск', 'Сборка профиля завершена<br>Передача в зал') + '</div>';
+  if (ME) render(); else app.innerHTML = '<div class="bootfx">' + frameFx(2, 'Активация кузни') + '</div>';
   const wasOwner = isOwner(), lm = mondayOf(Date.now() - 7 * 864e5), lw = dayKey(lm);
   let adopted = false;
   try {
