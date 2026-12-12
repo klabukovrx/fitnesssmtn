@@ -773,3 +773,20 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .bootfx .fr-head{background:rgba(23,63,150,.6);border-color:#EAF2FF}
 .bootfx .frames,.bootfx .fr-cap{color:#EAF2FF}
 .boot-logo{border:1px solid #EAF2FF}
+
+/* Кибер-ренессанс на экране героя: свет и тень, крылья, перья, построение пропорций */
+.char{background:radial-gradient(95% 60% at 8% 4%,rgba(226,170,92,.34),rgba(226,170,92,.07) 55%,transparent 75%),linear-gradient(105deg,#1A130D 0%,#0D0A08 55%,#050404 100%);border-color:#6B5332;overflow:hidden}
+.ch-name{color:#F0D9AE;text-shadow:0 0 18px rgba(226,170,92,.35)}
+.wingcv{position:absolute;right:calc(-4px - 18.5%);top:50%;transform:translateY(-50%);width:111%;height:auto;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.25) 0,rgba(0,0,0,.75) 30%,#000 50%);mask-image:linear-gradient(90deg,rgba(0,0,0,.25) 0,rgba(0,0,0,.75) 30%,#000 50%)}
+.wing-n{position:absolute;right:0;top:2px;font:600 10px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:#A8946E;z-index:1}
+.wing-n b{color:#ECC076}
+.bodycv{filter:drop-shadow(-2px 0 5px rgba(236,192,118,.3))}
+.ch-stats{position:relative;z-index:1}
+.fth{position:absolute;top:-30px;width:9px;height:26px;background:linear-gradient(100deg,#F3D9A4,#B98A45 55%,#5C4322);clip-path:polygon(50% 0,85% 18%,100% 50%,80% 84%,52% 100%,48% 100%,20% 84%,0 50%,15% 18%);opacity:0;pointer-events:none;z-index:1;animation:fthFall 11s linear infinite}
+.fth.f1{left:58%}
+.fth.f2{left:82%;animation-delay:4s;animation-duration:14s;width:7px;height:20px}
+.fth.f3{left:38%;animation-delay:8s;animation-duration:12s;width:6px;height:18px}
+@keyframes fthFall{0%{transform:translate(0,0) rotate(-20deg);opacity:0}8%{opacity:.75}50%{transform:translate(-34px,330px) rotate(55deg)}92%{opacity:.5}100%{transform:translate(12px,680px) rotate(-35deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fth{display:none}}
+.char .ch-sex button[aria-pressed=true],.char .chtab.on{background:#C89A52;color:#120C06}
+.char .ch-sex button,.char .chtab{background:#2A2118;color:#D9C7A3}
