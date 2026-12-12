@@ -844,7 +844,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 load();
 if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#12107A'); tg.setBackgroundColor && tg.setBackgroundColor('#12107A'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
 async function boot() {
-  if (ME) render(); else app.innerHTML = '<div class="bootfx"><canvas class="dunes" data-dunes="1" aria-hidden="true"></canvas>' + frameFx(2, 'Активация кузни') + '</div>';
+  if (ME) render(); else app.innerHTML = '<div class="bootfx"><canvas class="dunes" data-dunes="1" aria-hidden="true"></canvas><img class="boot-logo" src="/logo-mark.png" alt="Кузня" width="120" height="120">' + frameFx(2, 'Активация кузни') + '</div>';
   const wasOwner = isOwner(), lm = mondayOf(Date.now() - 7 * 864e5), lw = dayKey(lm);
   let adopted = false;
   try {

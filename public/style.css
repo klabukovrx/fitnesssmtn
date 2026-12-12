@@ -756,3 +756,5 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .ch-sex button{background:#3A3D4A;border:0;color:#C9CAD4;font:700 11px/1 inherit;text-transform:uppercase;letter-spacing:.04em;padding:9px 10px;cursor:pointer}
 .ch-sex button[aria-pressed=true]{background:#8E90B8;color:#fff}
 .char{position:relative}
+
+.boot-logo{position:absolute;left:50%;top:12%;transform:translateX(-50%);width:132px;height:132px;filter:drop-shadow(0 0 18px rgba(255,255,255,.18))}
