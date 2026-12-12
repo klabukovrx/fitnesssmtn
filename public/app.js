@@ -471,28 +471,31 @@ function viewPlan() {
 let heroTab = 'all';
 // Каркасная фигура: сетка по контуру тела, мышечные зоны темнеют по мере прокачки
 // Фоновая музыка владельца: свои файлы загружаются на сервер и играют по кругу
+const musOn = () => S.set.music !== false; // включена, пока человек сам не выключит
 const MUS = { tracks: null, loading: false, i: 0, audio: null, url: null, busy: '', err: '' };
-function musLoad() { if (MUS.loading || !isOwner()) return; MUS.loading = true; api('/api/music').then((r) => { MUS.tracks = r.tracks || []; }).catch(() => { MUS.tracks = []; }).then(() => { MUS.loading = false; render(); if (S.set.music) musArm(); }); }
+function musLoad() { if (MUS.loading || !online || (ME && ME.solo)) return; MUS.loading = true; api('/api/music').then((r) => { MUS.tracks = r.tracks || []; }).catch(() => { MUS.tracks = []; }).then(() => { MUS.loading = false; render(); if (musOn()) musArm(); }); }
 async function musPlay(step) {
-  if (!S.set.music || !MUS.tracks || !MUS.tracks.length) return;
+  if (!musOn() || !MUS.tracks || !MUS.tracks.length) return;
   if (!MUS.audio) { MUS.audio = new Audio(); MUS.audio.volume = .5; MUS.audio.addEventListener('ended', () => musPlay(1)); }
   MUS.i = (MUS.i + (step || 0) + MUS.tracks.length) % MUS.tracks.length;
-  try { const r = await fetch('/api/music/' + encodeURIComponent(MUS.tracks[MUS.i]), { headers: authHead() }); if (!r.ok) throw new Error('http'); const b = await r.blob(); if (MUS.url) URL.revokeObjectURL(MUS.url); MUS.url = URL.createObjectURL(b); MUS.audio.src = MUS.url; if (S.set.music) await MUS.audio.play(); MUS.err = ''; } catch (e) { MUS.err = 'Не удалось включить музыку. Нажми переключатель ещё раз.'; }
+  try { const r = await fetch('/api/music/' + encodeURIComponent(MUS.tracks[MUS.i]), { headers: authHead() }); if (!r.ok) throw new Error('http'); const b = await r.blob(); if (MUS.url) URL.revokeObjectURL(MUS.url); MUS.url = URL.createObjectURL(b); MUS.audio.src = MUS.url; if (musOn()) await MUS.audio.play(); MUS.err = ''; } catch (e) { MUS.err = 'Не удалось включить музыку. Нажми переключатель ещё раз.'; }
   render();
 }
 function musStop() { if (MUS.audio) MUS.audio.pause(); }
 // браузер разрешает звук только после касания экрана
-function musArm() { if (MUS.armed) return; MUS.armed = true; const go = () => { document.removeEventListener('pointerdown', go); MUS.armed = false; if (S.set.music && (!MUS.audio || MUS.audio.paused)) musPlay(0); }; document.addEventListener('pointerdown', go); }
+function musArm() { if (MUS.armed) return; MUS.armed = true; const go = () => { document.removeEventListener('pointerdown', go); MUS.armed = false; if (musOn() && (!MUS.audio || MUS.audio.paused)) musPlay(0); }; document.addEventListener('pointerdown', go); }
 async function musUpload(files) {
   for (const f of files) { MUS.busy = 'Загружаю: ' + f.name; render(); try { const r = await fetch('/api/music?name=' + encodeURIComponent(f.name), { method: 'POST', headers: authHead(), body: f }); if (!r.ok) throw new Error(r.status === 413 ? 'Файл больше 25 МБ' : 'Подходят только файлы mp3 и m4a, не больше 20 штук'); MUS.tracks = (await r.json()).tracks; MUS.err = ''; } catch (e) { MUS.err = f.name + ': ' + (e.message === 'Failed to fetch' ? 'нет связи' : e.message); } }
-  MUS.busy = ''; render(); if (S.set.music && (!MUS.audio || MUS.audio.paused)) musPlay(0);
+  MUS.busy = ''; render(); if (musOn() && (!MUS.audio || MUS.audio.paused)) musPlay(0);
 }
 function musicRows() {
-  if (!isOwner()) return '';
+  if (!online || (ME && ME.solo)) return '';
   if (MUS.tracks === null) { musLoad(); return ''; }
-  const cur = MUS.audio && !MUS.audio.paused ? MUS.tracks[MUS.i] : '';
-  return '<div class="toggle"><span>Музыка на фоне (только у тебя)</span><button class="sw" data-a="tg-music" aria-pressed="' + !!S.set.music + '" aria-label="Музыка"></button></div>' +
-    '<div class="mus">' + (MUS.tracks.length ? MUS.tracks.map((t, i) => '<div class="mus-t' + (t === cur ? ' on' : '') + '"><span>' + (t === cur ? '▶ ' : '') + esc(t.replace(/\.(mp3|m4a)$/i, '')) + '</span><button class="link" data-a="mus-del" data-i="' + i + '" aria-label="Удалить трек">убрать</button></div>').join('') : '<p class="small muted" style="margin:0">Треков пока нет. Добавь свои файлы mp3 или m4a.</p>') +
+  const own = isOwner(), cur = MUS.audio && !MUS.audio.paused ? MUS.tracks[MUS.i] : '', nm = (t) => esc(t.replace(/\.(mp3|m4a)$/i, ''));
+  if (!own && !MUS.tracks.length) return '';
+  const sw = '<div class="toggle"><span>Музыка на фоне' + (own ? ' (играет у всех)' : '') + '</span><button class="sw" data-a="tg-music" aria-pressed="' + musOn() + '" aria-label="Музыка"></button></div>';
+  if (!own) return sw + (cur ? '<div class="mus"><div class="mus-t on"><span>▶ ' + nm(cur) + '</span><button class="link" data-a="mus-next">Следующий</button></div></div>' : '');
+  return sw + '<div class="mus">' + (MUS.tracks.length ? MUS.tracks.map((t, i) => '<div class="mus-t' + (t === cur ? ' on' : '') + '"><span>' + (t === cur ? '▶ ' : '') + nm(t) + '</span><button class="link" data-a="mus-del" data-i="' + i + '" aria-label="Удалить трек">убрать</button></div>').join('') : '<p class="small muted" style="margin:0">Треков пока нет. Добавь свои файлы mp3 или m4a.</p>') +
     '<div class="row" style="gap:12px;margin-top:8px"><label class="link" for="mus-file">Добавить треки</label>' + (cur ? '<button class="link" data-a="mus-next">Следующий</button>' : '') + '<input id="mus-file" type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4" multiple hidden></div>' +
     (MUS.busy ? '<p class="small muted" style="margin:6px 0 0">' + esc(MUS.busy) + '</p>' : '') + (MUS.err ? '<p class="err" style="margin:6px 0 0">' + esc(MUS.err) + '</p>' : '') + '</div>';
 }
@@ -876,7 +879,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'body-sex') { S.set.body = b.dataset.v; save(); render(); }
   else if (a === 'tg-fx') { S.set.fx = S.set.fx === false; save(); render(); }
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
-  else if (a === 'tg-music') { S.set.music = !S.set.music; save(); if (S.set.music) musPlay(0); else { musStop(); render(); } }
+  else if (a === 'tg-music') { S.set.music = !musOn(); save(); if (musOn()) musPlay(0); else { musStop(); render(); } }
   else if (a === 'mus-next') musPlay(1);
   else if (a === 'mus-del') { const t = MUS.tracks[+b.dataset.i]; if (t && confirm('Убрать трек «' + t + '»?')) api('/api/music/' + encodeURIComponent(t), { method: 'DELETE' }).then((r) => { const was = MUS.audio && !MUS.audio.paused && MUS.tracks[MUS.i] === t; MUS.tracks = r.tracks; MUS.i = 0; if (was) { musStop(); musPlay(0); } render(); }).catch(() => { MUS.err = 'Не удалось убрать трек'; render(); }); }
   else if (a === 'tg-sound') { S.set.sound = !S.set.sound; save(); render(); }
@@ -912,7 +915,7 @@ async function boot() {
     takeGifts(r.gifts); flush();
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
-  if (isOwner() && !ME.solo && S.set.music && MUS.tracks === null) musLoad();
+  if (online && !ME.solo && musOn() && MUS.tracks === null) musLoad();
   track('open');
 }
 boot(); startDemos();

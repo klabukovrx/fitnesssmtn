@@ -171,9 +171,9 @@ async function api(req, res, url) {
     const league = DAY_RE.test(from || '') && DAY_RE.test(to || '') ? board(me, 'xp', from, to).me : null; // место в прошлой неделе
     return send(res, 200, { me: pub(me), state, league, bot: BOT_NAME, gifts: takeGifts() });
   }
-  // Музыка владельца: файлы лежат в папке данных, а не в коде; слушать и менять может только владелец
+  // Фоновая музыка: файлы лежат в папке данных, а не в коде; загружает владелец, играет у всех
   if (p === '/api/music' || p.startsWith('/api/music/')) {
-    if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
+    if (!me.is_owner && req.method !== 'GET') return send(res, 403, { error: 'owner_only' }); // слушают все, меняет список только владелец
     const dir = path.join(DATA_DIR, 'music'); fs.mkdirSync(dir, { recursive: true });
     const AUD = /\.(mp3|m4a)$/i, list = () => fs.readdirSync(dir).filter((f) => AUD.test(f)).sort();
     const safe = (n) => String(n || '').normalize('NFC').replace(/[^\p{L}\p{N} ._()-]/gu, '_').replace(/^[. ]+/, '').slice(0, 80);
