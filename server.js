@@ -47,7 +47,7 @@ const MRN = Number(process.env.MORNING_STARS) || 99;
 const FRZ = { 1: Number(process.env.FREEZE_STARS) || 20, 3: Number(process.env.FREEZE_STARS3) || 50 }, FRZ_MAX = 9;
 // Дуэли: вызов соперника на раунд, сутки, три дня или неделю
 db.exec("CREATE TABLE IF NOT EXISTS duels (id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, kind TEXT NOT NULL, ex TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created INTEGER NOT NULL, t0 INTEGER NOT NULL DEFAULT 0, t1 INTEGER NOT NULL DEFAULT 0, sa REAL NOT NULL DEFAULT 0, sb REAL NOT NULL DEFAULT 0, da INTEGER NOT NULL DEFAULT 0, db INTEGER NOT NULL DEFAULT 0, win INTEGER NOT NULL DEFAULT 0)");
-const DUEL = { round: { h: 24, prize: 50, name: 'один раунд' }, day: { h: 24, prize: 100, name: 'сутки' }, d3: { h: 72, prize: 200, name: 'три дня' }, week: { h: 168, prize: 300, name: 'неделя' } };
+const DUEL = { round: { h: 2, prize: 50, name: 'один раунд' }, day: { h: 24, prize: 100, name: 'сутки' }, d3: { h: 72, prize: 200, name: 'три дня' }, week: { h: 168, prize: 300, name: 'неделя' } };
 const DUEL_EX = { squat: 'Приседания', pushup: 'Отжимания', lunge: 'Выпады назад', bridge: 'Ягодичный мост', plank: 'Планка' };
 const APP_URL = (process.env.APP_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')).replace(/\/+$/, '');
 const TRACK = new Set(['open', 'tab', 'cam', 'how', 'onb', 'share', 'invite']);
@@ -192,13 +192,36 @@ function duelScore(uid, ex, reps, pts, duelId, now) {
     else (isA ? dq.ptsA : dq.ptsB).run(pts, d.id);
   }
 }
+// Раунд идёт вживую: оба подтверждают готовность, общий отсчёт, счёт соперника виден каждую секунду
+const LIVE = new Map(), LIVE_WIN = (ex) => (ex === 'plank' ? 120 : 60);
+function duelLive(me, b, now) {
+  const d = dq.get.get(Number(b.id) || 0);
+  if (!d || (d.a !== me.id && d.b !== me.id) || d.kind !== 'round') return null;
+  const isA = d.a === me.id, opp = isA ? d.b : d.a, rule = RULES[d.ex], win = LIVE_WIN(d.ex);
+  if (d.status !== 'active') return { now, st: d.status === 'done' ? 'done' : 'gone', my: Math.round(isA ? d.sa : d.sb), his: Math.round(isA ? d.sb : d.sa), win };
+  let L = LIVE.get(d.id); if (!L) { L = { t: {}, n: {}, go: 0, end: 0 }; LIVE.set(d.id, L); }
+  const fresh = (id) => now - (L.t[id] || 0) < 4000;
+  if (!L.go) {
+    if (b.ready && !(isA ? d.da : d.db)) L.t[me.id] = now; else delete L.t[me.id];
+    if (fresh(d.a) && fresh(d.b)) { L.go = now + 5000; L.end = L.go + win * 1000; }
+  } else {
+    L.t[me.id] = now;
+    if (now >= L.go) { const cap = Math.min(rule.set, Math.floor((Math.min(now, L.end) - L.go) / 1000 / rule.min) + 2); L.n[me.id] = Math.max(L.n[me.id] || 0, Math.min(cap, Math.max(0, Math.floor(Number(b.n) || 0)))); }
+    if (b.done || now > L.end + 1500) (isA ? dq.oneA : dq.oneB).run(L.n[me.id] || 0, d.id);
+    if (now > L.end + 12000) { dq.oneA.run(L.n[d.a] || 0, d.id); dq.oneB.run(L.n[d.b] || 0, d.id); } // соперник пропал: берём его последний счёт
+    const cur = dq.get.get(d.id); if (cur.da && cur.db) { duelSettle(cur, now); LIVE.delete(d.id); }
+  }
+  const e = dq.get.get(d.id);
+  return { now, st: e.status === 'done' ? 'done' : !L.go ? 'wait' : now < L.go ? 'count' : 'run', go: L.go, end: L.end, win, oppReady: fresh(opp), my: e.status === 'done' ? Math.round(isA ? e.sa : e.sb) : L.n[me.id] || 0, his: e.status === 'done' ? Math.round(isA ? e.sb : e.sa) : L.n[opp] || 0 };
+}
 function duelApi(me, req, res, p, b) {
   const now = Date.now();
+  if (p === '/api/duel/live' && req.method === 'POST') { const r = duelLive(me, b, now); return r ? send(res, 200, r) : send(res, 400, { error: 'gone' }); }
   if (p === '/api/duels' && req.method === 'GET') {
     dq.stale.run(now - 48 * 3600e3);
     dq.active.all(me.id).forEach((d) => duelSettle(d, now));
     const list = dq.mine.all(me.id, now - 7 * 864e5).map((d) => { const isA = d.a === me.id, o = q.user.get(isA ? d.b : d.a);
-      return { id: d.id, kind: d.kind, ex: d.ex, status: d.status, mine: isA, my: Math.round(isA ? d.sa : d.sb), his: Math.round(isA ? d.sb : d.sa), myDone: !!(isA ? d.da : d.db), hisDone: !!(isA ? d.db : d.da), t1: d.t1, win: d.win === 0 ? 0 : d.win === me.id ? 1 : -1, opp: { id: o ? o.id : 0, name: o ? o.name : '—' } }; });
+      return { id: d.id, kind: d.kind, ex: d.ex, status: d.status, mine: isA, my: Math.round(isA ? d.sa : d.sb), his: Math.round(isA ? d.sb : d.sa), myDone: !!(isA ? d.da : d.db), hisDone: !!(isA ? d.db : d.da), t1: d.t1, oppWaiting: (() => { const L = LIVE.get(d.id); return !!(L && !L.go && now - (L.t[isA ? d.b : d.a] || 0) < 4000); })(), win: d.win === 0 ? 0 : d.win === me.id ? 1 : -1, opp: { id: o ? o.id : 0, name: o ? o.name : '—' } }; });
     return send(res, 200, { now, list, rivals: dq.rivals.all(me.id), kinds: DUEL, exs: DUEL_EX });
   }
   if (p === '/api/duel' && req.method === 'POST') {
@@ -214,8 +237,8 @@ function duelApi(me, req, res, p, b) {
   if (p === '/api/duel/act' && req.method === 'POST') {
     const d = dq.get.get(Number(b.id) || 0), act = String(b.do || '');
     if (!d || (d.a !== me.id && d.b !== me.id) || d.status !== 'pending') return send(res, 400, { error: 'gone' });
-    if (act === 'accept' && d.b === me.id) { dq.start.run(now, now + DUEL[d.kind].h * 3600e3, d.id); q.act.run(me.id, now, 'duel', 'accept'); notify(d.a, me.name + ' принял вызов. Дуэль началась: ' + duelTitle(d) + '.'); }
-    else if ((act === 'decline' && d.b === me.id) || (act === 'cancel' && d.a === me.id)) { dq.del.run(d.id); if (act === 'decline') notify(d.a, me.name + ' отказался от дуэли.'); }
+    if (act === 'accept' && d.b === me.id) { dq.start.run(now, now + DUEL[d.kind].h * 3600e3, d.id); q.act.run(me.id, now, 'duel', 'accept'); notify(d.a, 'Вызов принят! ' + me.name + ' в дуэли: ' + duelTitle(d) + '. Открой Кузню.'); }
+    else if ((act === 'decline' && d.b === me.id) || (act === 'cancel' && d.a === me.id)) { dq.del.run(d.id); if (act === 'decline') notify(d.a, 'Дуэль не состоится: ' + me.name + ' — отказ.'); }
     else return send(res, 400, { error: 'params' });
     return send(res, 200, { ok: true });
   }
@@ -385,7 +408,7 @@ async function api(req, res, url) {
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
   }
-  if (p === '/api/duels' || p === '/api/duel' || p === '/api/duel/act') { const r = duelApi(me, req, res, p, req.method === 'POST' ? await body(req) : {}); if (r !== null) return r; }
+  if (p === '/api/duels' || p === '/api/duel' || p === '/api/duel/act' || p === '/api/duel/live') { const r = duelApi(me, req, res, p, req.method === 'POST' ? await body(req) : {}); if (r !== null) return r; }
   if (p === '/api/morning/invoice' && req.method === 'POST') {
     if (me.morning || me.is_owner) return send(res, 200, { me: pub(me) });
     if (!BOT_TOKEN) { if (!DEV) return send(res, 503, { error: 'no_bot_token' }); grantMorning(me.id, 'dev-' + Date.now(), 0); return send(res, 200, { me: pub(q.user.get(me.id)) }); }

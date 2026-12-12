@@ -877,7 +877,7 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 /* Дуэли */
 .du h3{font-size:22px}
 .du-row{border:1px solid var(--line);padding:10px 12px;margin:10px 0}
-.du-row.act{border-color:var(--fire)}
+.du-row.du-on{border-color:var(--fire)}
 .du-row.pend{border-style:dashed}
 .du-row p{margin:6px 0}
 .du-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -902,3 +902,20 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 .du-chips button{padding:9px 12px;border:1px solid var(--line);background:none;color:#fff;font-size:14px}
 .du-chips button.on{background:var(--fire);color:var(--on);border-color:var(--fire)}
 .du-hint{margin:0}
+
+/* Дуэль вживую и всплывающие окна */
+.du-pop{text-align:center}
+.du-pop h3{font-size:30px}
+.du-pop h3.w{color:var(--fire)}
+.du-pop p{margin:0}
+.lv-cd{font:900 120px/1 var(--mono);color:var(--fire);text-align:center}
+.lv-h{font-size:26px;text-align:center}
+.lv-st{display:flex;gap:8px;justify-content:center;margin:4px 0}
+.lv-st span{border:1px solid var(--line);padding:6px 10px;font:600 12px/1 var(--mono);text-transform:uppercase;opacity:.7}
+.lv-st span.on{border-color:var(--fire);color:var(--fire);opacity:1}
+.live-bar{position:absolute;z-index:3;left:50%;top:calc(150px + var(--safe-t));transform:translateX(-50%);display:flex;align-items:flex-end;gap:14px;padding:8px 14px;background:rgba(8,7,44,.86);border:1px solid var(--fire);font:700 34px/1 var(--mono);color:#fff}
+.live-bar[hidden]{display:none}
+.live-bar span{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:74px;opacity:.8}
+.live-bar span.lead{color:var(--fire);opacity:1}
+.live-bar small{font:500 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#fff}
+.live-bar i{white-space:nowrap;font:600 14px/1 var(--mono);font-style:normal;color:#6FD8FF;padding-bottom:8px}

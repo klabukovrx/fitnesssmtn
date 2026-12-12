@@ -527,16 +527,16 @@ function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); 
 // Дуэли: вызов соперника на раунд, сутки, три дня или неделю
 const DU = { d: null, t: 0, loading: false, f: { to: 0, kind: 'day', ex: 'squat' }, err: '', seen: {} };
 const DU_K = { round: 'Раунд', day: 'Сутки', d3: '3 дня', week: 'Неделя' };
-const DU_HINT = { round: 'Один подход с камерой. У кого больше повторений — тот победил.', day: 'Кто наберёт больше очков с камерой за 24 часа.', d3: 'Кто наберёт больше очков с камерой за три дня.', week: 'Кто наберёт больше очков с камерой за неделю.' };
+const DU_HINT = { round: 'Онлайн: оба жмут «Готов», общий отсчёт и минута на подход. Счёт соперника виден сразу.', day: 'Кто наберёт больше очков с камерой за 24 часа.', d3: 'Кто наберёт больше очков с камерой за три дня.', week: 'Кто наберёт больше очков с камерой за неделю.' };
 function loadDuels(force) { if (!online || !ME || ME.solo || DU.loading || (!force && Date.now() - DU.t < 20000)) return; DU.loading = true;
-  api('/api/duels').then((r) => { DU.d = r; DU.t = Date.now(); r.off = r.now - Date.now(); }).catch(() => {}).then(() => { DU.loading = false; if ($('.du-sheet')) duelSheet(); else if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0 && !$('#sheet:not([hidden])')) render(); }); }
+  api('/api/duels').then((r) => { DU.d = r; DU.t = Date.now(); r.off = r.now - Date.now(); }).catch(() => {}).then(() => { DU.loading = false; if ($('.du-sheet')) duelSheet(); else if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0 && !$('#sheet:not([hidden])')) { render(); duelPopups(); } }); }
 const duLeft = (t1) => { const ms = t1 - (Date.now() + ((DU.d && DU.d.off) || 0)); if (ms <= 0) return 'подводим итог'; const h = ms / 3600e3; return 'осталось ' + (h >= 48 ? Math.ceil(h / 24) + ' дн.' : h >= 1 ? Math.ceil(h) + ' ч' : Math.max(1, Math.ceil(ms / 60000)) + ' мин'); };
 const duName = (d) => DU_K[d.kind] + (d.kind === 'round' ? ' · ' + ((EX[d.ex] || {}).name || d.ex) : '');
 function duelRow(d) {
   const who = '<b class="du-opp">' + esc(d.opp.name) + '</b><span class="du-kind">' + esc(duName(d)) + '</span>';
   const score = '<div class="du-score"><span class="' + (d.my >= d.his ? 'lead' : '') + '"><small>Ты</small>' + d.my + '</span><i>:</i><span class="' + (d.his > d.my ? 'lead' : '') + '"><small>' + esc(d.opp.name.split(' ')[0].slice(0, 10)) + '</small>' + d.his + '</span></div>';
   if (d.status === 'pending') return '<div class="du-row pend"><div class="du-top">' + who + '</div>' + (d.mine ? '<p class="small muted">Ждём ответа соперника.</p><button class="link" data-a="du-act" data-do="cancel" data-id="' + d.id + '">Отменить вызов</button>' : '<p class="small">Тебя вызывают на дуэль.</p><div class="du-btns"><button class="btn fire" data-a="du-act" data-do="accept" data-id="' + d.id + '">Принять</button><button class="btn" data-a="du-act" data-do="decline" data-id="' + d.id + '">Отказаться</button></div>') + '</div>';
-  if (d.status === 'active') return '<div class="du-row act"><div class="du-top">' + who + '<em>' + duLeft(d.t1) + '</em></div>' + score + (d.kind === 'round' ? (d.myDone ? '<p class="small muted">Твой подход засчитан. ' + (d.hisDone ? '' : 'Ждём соперника.') + '</p>' : '<button class="btn fire block" data-a="du-go" data-id="' + d.id + '" data-ex="' + d.ex + '">Сделать свой подход</button><p class="small muted">Попытка одна, считает только камера.</p>') : '<p class="small muted">В счёт идут очки за подходы с камерой.</p>') + '</div>';
+  if (d.status === 'active') return '<div class="du-row du-on"><div class="du-top">' + who + '<em>' + duLeft(d.t1) + '</em></div>' + score + (d.kind === 'round' ? (d.myDone ? '<p class="small muted">Твой подход засчитан. ' + (d.hisDone ? '' : 'Ждём соперника.') + '</p>' : '<button class="btn fire block" data-a="du-go" data-id="' + d.id + '">' + (d.oppWaiting ? 'Соперник ждёт — войти' : 'Войти в дуэль') + '</button><p class="small muted">Дуэль идёт онлайн: оба заходят, жмут «Готов» и видят счёт друг друга.</p>') : '<p class="small muted">В счёт идут очки за подходы с камерой.</p>') + '</div>';
   return '<div class="du-row done"><div class="du-top">' + who + '<em class="' + (d.win > 0 ? 'w' : d.win < 0 ? 'l' : '') + '">' + (d.win > 0 ? 'Победа' : d.win < 0 ? 'Поражение' : 'Ничья') + '</em></div>' + score + '</div>';
 }
 function duelCard() {
@@ -566,8 +566,54 @@ async function duelSend() {
   try { await api('/api/duel', { method: 'POST', body: { to: f.to, kind: f.kind, ex: f.ex } }); track('share', 'duel-' + f.kind); f.to = 0; hideHow(); toast('Вызов отправлен', 'Ждём ответа соперника'); loadDuels(true); }
   catch (e) { DU.err = e.status === 400 ? 'Не получилось: с этим соперником уже есть дуэль или у тебя слишком много дуэлей (максимум 5).' : 'Нет связи с сервером.'; duelSheet(); }
 }
-async function duelAct(id, what) { try { await api('/api/duel/act', { method: 'POST', body: { id, do: what } }); if (what === 'accept') toast('Дуэль началась', 'Удачи!'); } catch (e) { toast('Дуэль уже недоступна'); } loadDuels(true); }
-function duelGo(id, ex) { if (!EX[ex]) return; startRun([{ ex, sets: 1, n: EX[ex].hold ? 180 : 60 }], 'Дуэль', false); run.duel = id; }
+async function duelAct(id, what) {
+  const d = DU.d && DU.d.list.find((x) => x.id === id); hideHow();
+  try { await api('/api/duel/act', { method: 'POST', body: { id, do: what } }); if (what === 'accept') { if (d && d.kind === 'round') { DU.seen['a' + id] = 1; return duelGo(id); } toast('Дуэль началась', 'Удачи!'); } } catch (e) { toast('Дуэль уже недоступна'); }
+  loadDuels(true);
+}
+function duelGo(id) { const d = DU.d && DU.d.list.find((x) => x.id === id); if (!d || !EX[d.ex]) return; hideHow(); startRun([{ ex: d.ex, sets: 1, n: 999 }], 'Дуэль', false); run.live = { id, name: d.opp.name, st: 'wait', go: 0, end: 0, his: 0, win: 60, oppReady: false }; }
+// Всплывающие окна: вызов, начало и итог дуэли
+const duDone = () => { try { return JSON.parse(localStorage.getItem(KEY + '.du') || '[]'); } catch (e) { return []; } };
+function duelPop(html) { let el = $('#sheet'); if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); } el.innerHTML = '<div class="sheet-card du-pop" role="dialog">' + html + '</div>'; el.hidden = false; haptic('success'); }
+function duelPopups() {
+  if (!DU.d || run || $('#onb') || TOUR.i >= 0 || $('#sheet:not([hidden])')) return;
+  const L = DU.d.list, shown = duDone();
+  const fin = L.find((x) => x.status === 'done' && shown.indexOf(x.id) < 0 && DU.d.now - x.t1 < 864e5);
+  if (fin) { shown.push(fin.id); localStorage.setItem(KEY + '.du', JSON.stringify(shown.slice(-40)));
+    return duelPop('<span class="eyebrow">Дуэль окончена · ' + esc(duName(fin)) + '</span><h3 class="' + (fin.win > 0 ? 'w' : '') + '">' + (fin.win > 0 ? 'Победа!' : fin.win < 0 ? 'Поражение' : 'Ничья') + '</h3><div class="du-score"><span class="' + (fin.my >= fin.his ? 'lead' : '') + '"><small>Ты</small>' + fin.my + '</span><i>:</i><span class="' + (fin.his > fin.my ? 'lead' : '') + '"><small>' + esc(fin.opp.name.slice(0, 12)) + '</small>' + fin.his + '</span></div>' + (fin.win > 0 && fin.his > 0 ? '<p>Бонус победителю: +' + DU.d.kinds[fin.kind].prize + ' XP</p>' : '') + '<button class="btn fire block" data-a="how-close">Понятно</button>'); }
+  const inc = L.find((x) => x.status === 'pending' && !x.mine && !DU.seen['p' + x.id]);
+  if (inc) { DU.seen['p' + inc.id] = 1;
+    return duelPop('<span class="eyebrow">Вызов на дуэль</span><h3>⚔ ' + esc(inc.opp.name) + '</h3><p>вызывает тебя: <b>' + esc(duName(inc)) + '</b></p><p class="small muted">' + DU_HINT[inc.kind] + '</p><button class="btn fire block" data-a="du-act" data-do="accept" data-id="' + inc.id + '">' + (inc.kind === 'round' ? 'Принять и начать' : 'Принять вызов') + '</button><button class="btn block" data-a="du-act" data-do="decline" data-id="' + inc.id + '">Отказаться</button><button class="link" data-a="how-close">Решу позже</button>'); }
+  const go = L.find((x) => x.status === 'active' && x.kind === 'round' && !x.myDone && ((x.mine && !DU.seen['a' + x.id]) || (x.oppWaiting && !DU.seen['w' + x.id])));
+  if (go) { DU.seen['a' + go.id] = 1; if (go.oppWaiting) DU.seen['w' + go.id] = 1;
+    return duelPop('<span class="eyebrow">Дуэль · ' + esc(duName(go)) + '</span><h3>⚔ ' + esc(go.opp.name) + '</h3><p>' + (go.oppWaiting ? 'уже в дуэли и ждёт тебя.' : 'Вызов принят. Начинаем?') + '</p><button class="btn fire block" data-a="du-go" data-id="' + go.id + '">Войти в дуэль</button><button class="link" data-a="how-close">Позже</button>'); }
+}
+setInterval(() => { if (!document.hidden && online && S.profile && !run) loadDuels(true); }, 7000);
+// Дуэль вживую внутри тренировки
+const liveCount = () => { const c = run.c, ex = EX[cur().ex]; return !run.auto ? 0 : ex.hold ? Math.floor(c.held) : Math.max(0, c.n - (c.man || 0)); };
+function liveLobby(tip) {
+  const me = run, L = run.live; clearInterval(run.cd); let key = '';
+  const bar = $('#liveBar');
+  const ui = () => {
+    if (run !== me) { clearInterval(L.ui); clearInterval(L.poll); bar.hidden = true; return; }
+    const now = Date.now();
+    if (!run.counting && !L.sent) {
+      const left = L.go ? Math.ceil((L.go - now) / 1000) : 0, k = L.go ? 'c' + left : 'w' + (L.oppReady ? 1 : 0);
+      if (L.go && now >= L.go) { go(); bar.hidden = false; }
+      else if (k !== key) { key = k; if (L.go) beep(440, .06);
+        showPanel('<span class="eyebrow">Дуэль онлайн · ' + esc(EX[cur().ex].name) + ' · ' + L.win + ' с</span>' + (L.go ? '<div class="lv-cd">' + Math.max(1, left) + '</div><p>Оба готовы. Приготовься!</p>' : '<h3 class="lv-h">Ты готов</h3><div class="lv-st"><span class="on">Ты ✓</span><span class="' + (L.oppReady ? 'on' : '') + '">' + esc(L.name.slice(0, 14)) + (L.oppReady ? ' ✓' : ' …') + '</span></div><p>' + (L.oppReady ? 'Соперник на месте, стартуем…' : 'Ждём, пока соперник зайдёт в дуэль и встанет перед камерой.') + '</p><p class="small">' + tip + '</p>' + (run.auto ? '' : '<p class="small err">Камера не считает — в дуэль пойдёт ноль.</p>'))); }
+    }
+    if (run.counting) { const left = Math.max(0, Math.ceil((L.end - now) / 1000)), my = liveCount();
+      bar.innerHTML = '<span class="' + (my >= L.his ? 'lead' : '') + '"><small>Ты</small>' + my + '</span><i>' + left + ' с</i><span class="' + (L.his > my ? 'lead' : '') + '"><small>' + esc(L.name.slice(0, 10)) + '</small>' + L.his + '</span>';
+      if (now >= L.end) { say('Стоп'); finishSet(); } }
+  };
+  const poll = () => { if (run !== me || L.sent) return;
+    api('/api/duel/live', { method: 'POST', body: { id: L.id, ready: 1, n: run.counting ? liveCount() : 0 } }).then((r) => { const off = r.now - Date.now(); L.win = r.win; L.oppReady = r.oppReady; L.his = r.his; if (r.go && !L.go) { L.go = r.go - off; L.end = r.end - off; }
+      if (r.st === 'done' || r.st === 'gone') { if (run === me && !run.counting) { toast('Дуэль уже завершена'); finishRun(false); } } }).catch(() => {}); };
+  L.ui = setInterval(ui, 200); L.poll = setInterval(poll, 1000); poll(); ui();
+}
+function liveDone(cam) { const L = run.live; if (L.sent) return; L.sent = 1; clearInterval(L.poll); $('#liveBar').hidden = true;
+  const send = (k) => api('/api/duel/live', { method: 'POST', body: { id: L.id, n: cam, done: 1 } }).then(() => setTimeout(() => loadDuels(true), 800)).catch(() => { if (k < 3) setTimeout(() => send(k + 1), 1500); }); send(0); }
 // Платный сет «Утренняя зарядка»: пять минут на всё тело, первый запуск бесплатно
 const MORN = [['squat', [10, 12, 15]], ['pushup', [5, 8, 12]], ['lunge', [8, 10, 12]], ['bridge', [10, 12, 15]], ['birddog', [8, 10, 12]], ['plank', [20, 30, 40]]];
 const mornOwned = () => realOwner() ? !asUser : !!(ME && ME.morning);
@@ -918,6 +964,7 @@ function beginSet() {
   let n = 7;
   const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (ex.det && camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
   showPanel('<canvas class="warp" data-warp="1" aria-hidden="true"></canvas><span class="warp-code" aria-hidden="true">' + (it.ex.slice(0, 2) + run.s + String(it.n).padStart(2, '0')).toUpperCase() + '<br>' + ('K' + (run.i + 1) + 'Z' + run.items.length).toUpperCase() + '</span><span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="row" style="gap:18px">' + demoTag(it.ex, 150) + '<div class="huge" id="cdN">' + n + '</div></div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
+  if (run.live) return liveLobby(tip);
   clearInterval(run.cd);
   run.cd = setInterval(() => { n--; if (n <= 0) { go(); return; } beep(440, .06); const el = $('#cdN'); if (el) el.textContent = n; }, 1000);
 }
@@ -956,7 +1003,8 @@ function commitSet() {
   // В рейтинг уходит только то, что посчитала камера: ручные нажатия и ручной таймер остаются личным прогрессом.
   const cam = !run.auto ? 0 : ex.hold ? Math.floor(run.camHeld == null ? c.held : run.camHeld) : Math.max(0, c.n - (c.man || 0));
   run.lastCam = cam;
-  if (cam > 0) logEvent(Object.assign({ ex: it.ex, amount: cam, cam: 1 }, run.duel ? { duel: run.duel } : {}));
+  if (cam > 0) logEvent({ ex: it.ex, amount: cam, cam: 1 });
+  if (run.live) liveDone(run.live.go && Date.now() >= run.live.go ? cam : 0);
   if (amount > 0) {
     const d = today(), xp = Math.round(run.setXp + (amount >= it.n ? 15 : 0));
     d.reps[it.ex] = (d.reps[it.ex] || 0) + amount; S.totals[it.ex] = (S.totals[it.ex] || 0) + amount;
@@ -1058,7 +1106,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'du-ex') { DU.f.ex = b.dataset.k; duelSheet(); }
   else if (a === 'du-send') duelSend();
   else if (a === 'du-act') duelAct(+b.dataset.id, b.dataset.do);
-  else if (a === 'du-go') duelGo(+b.dataset.id, b.dataset.ex);
+  else if (a === 'du-go') duelGo(+b.dataset.id);
   else if (a === 'du-refresh') loadDuels(true);
   else if (a === 'du-open') { tab = 'rank'; render(); setTimeout(() => { const el = $('#duels'); if (el) el.scrollIntoView({ block: 'start' }); }, 60); }
   else if (a === 'morn-buy') mornBuy();
