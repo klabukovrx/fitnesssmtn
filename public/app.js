@@ -432,23 +432,23 @@ function viewPlan() {
 }
 let heroTab = 'all';
 // Каркасная фигура: сетка по контуру тела, мышечные зоны темнеют по мере прокачки
-function bodyFx(zone) {
-  const z = (g) => { const li = lvlInfo(S.groups[g] || 0, 20); return Math.min(.9, .22 + (li.L - 1) * .09 + li.pct / 100 * .09); };
-  const show = (g) => heroTab === 'all' || GROUPS[g][1] === heroTab;
-  const m = (g, d) => show(g) ? '<path d="' + d + '" fill="' + (GROUPS[g][1] === 'in' ? '#0B3A44' : '#0A0A0E') + '" opacity="' + z(g).toFixed(2) + '"/>' : '';
-  return '<svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true"><defs><pattern id="mesh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(8)"><path d="M0 0H5M0 0V5" stroke="#C9CDE4" stroke-width=".35" fill="none" opacity=".55"/></pattern></defs>' +
-    '<g fill="url(#mesh)" stroke="#C9CDE4" stroke-width=".7" stroke-opacity=".5">' +
-    '<path d="M78 20q0-16 22-16t22 16v22q0 12-22 12t-22-12z"/>' +
-    '<path d="M70 60q30-10 60 0l34 10q14 6 14 24l-2 30-22-4-6 60q-48 12-96 0l-6-60-22 4-2-30q0-18 14-24z"/>' +
-    '<path d="M70 60l-34 2q-22 6-24 30l-2 28 30 6 8-36z"/><path d="M130 60l34 2q22 6 24 30l2 28-30 6-8-36z"/>' +
-    '<path d="M22 122l22 4 2 64-12 34-14-4 4-40z"/><path d="M178 122l-22 4-2 64 12 34 14-4-4-40z"/>' +
-    '<path d="M54 182q46 10 92 0l4 34-10 104h-28l-10-78h-4l-10 78H60L50 216z"/></g>' +
-    m('push', 'M72 68q28-8 56 0l30 10q8 4 8 14l-20 6q-46-8-92 0l-20-6q0-10 8-14z') +
-    m('pull', 'M52 104q10-6 18 2l4 50-18-6zM148 104q-10-6-18 2l-4 50 18-6z') +
-    m('core', 'M84 104h32l-2 68q-14 6-28 0z') +
-    m('stab', 'M70 110l10 0 2 62-10 8zM130 110l-10 0-2 62 10 8zM28 130l12 2 0 50-10 30-6-2z M172 130l-12 2 0 50 10 30 6-2z') +
-    m('legs', 'M58 196q20 6 38 2l-8 62-12 54H66zM142 196q-20 6-38 2l8 62 12 54h10z') +
-    '</svg>';
+function bodyFx() {
+  // тело из сетки: чем прокачаннее зона, тем плотнее и ярче её линии
+  const lv = (g) => { if (!g) return .25; const li = lvlInfo(S.groups[g] || 0, 20); return Math.min(1, ((li.L - 1) + li.pct / 100) / 8); };
+  const show = (g) => !g || heroTab === 'all' || GROUPS[g][1] === heroTab, f1 = (n) => n.toFixed(1);
+  const part = (g, cx0, cx1, y0, y1, w0, w1, round) => { const k = lv(g), step = 4.4 - k * 2.2, nl = 4 + Math.round(k * 5), op = show(g) ? .38 + k * .6 : .12, col = g && GROUPS[g][1] === 'in' ? '#BFF3FF' : '#F2F2F6';
+    const at = (y) => { const t = (y - y0) / (y1 - y0); return [cx0 + (cx1 - cx0) * t, round ? Math.max(.6, w0 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2)))) : w0 + (w1 - w0) * t]; };
+    let d = ''; for (let y = y0; y <= y1 + .01; y += step) { const a = at(y); d += 'M' + f1(a[0] - a[1]) + ' ' + f1(y) + 'q' + f1(a[1]) + ' ' + f1(a[1] * .32) + ' ' + f1(a[1] * 2) + ' 0'; }
+    for (let n = 0; n <= nl; n++) { const f = Math.sin((n / nl * 2 - 1) * Math.PI / 2); for (let y = y0, first = 1; y <= y1 + .01; y += 4, first = 0) { const a = at(y); d += (first ? 'M' : 'L') + f1(a[0] + a[1] * f) + ' ' + f1(y + a[1] * .32 * (1 - f * f)); } }
+    return '<path d="' + d + '" stroke="' + col + '" stroke-opacity="' + op.toFixed(2) + '"/>'; };
+  const side = (m) => part('pull', 100 + m * 41, 100 + m * 47, 62, 124, 8, 6.5) + part('pull', 100 + m * 47, 100 + m * 53, 124, 186, 6.2, 4.4) + part('', 100 + m * 53, 100 + m * 54, 186, 204, 4.4, 2.6) + part('legs', 100 + m * 15, 100 + m * 16, 178, 250, 14.5, 10) + part('legs', 100 + m * 16, 100 + m * 17, 250, 318, 9.5, 5.5);
+  let ticks = ''; for (let y = 20; y < 330; y += 44) ticks += '<path d="M190 ' + y + 'h8"/>';
+  let data = ''; const r = Object.keys(GROUPS).map((g) => Math.round(S.groups[g] || 0)); for (let n = 0; n < 9; n++) data += '<text x="198" y="' + (70 + n * 7) + '" text-anchor="end">' + String((r[n % 5] * (n + 3) + 7919 * (n + 1)) % 100000000).padStart(8, '0').replace(/0/g, n % 2 ? ' ' : '0') + '</text>';
+  return '<svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true"><g fill="none" stroke-width=".45" stroke-linecap="round">' +
+    part('', 100, 100, 6, 46, 15, 15, 1) + part('', 100, 100, 46, 57, 7, 8.5) + part('push', 100, 100, 57, 104, 36, 29) + part('core', 100, 100, 104, 150, 28.5, 25) + part('stab', 100, 100, 150, 180, 25.5, 31) + side(-1) + side(1) +
+    '</g><g stroke="#8A8E9A" stroke-width=".6" opacity=".7">' + ticks + '<path d="M150 14v14"/></g>' +
+    '<g class="bfx-t"><text x="198" y="142" text-anchor="end">ТИП-К ' + String(lvlOf(S.xp)).padStart(2, '0') + '</text><text x="198" y="149" text-anchor="end">ЯДРО: ' + Math.round(S.xp) + '</text>' + data + '</g>' +
+    '<g fill="#F2F2F6" opacity=".85"><rect x="186" y="34" width="4" height="4"/><rect x="183" y="39" width="10" height="3"/><rect x="183" y="43" width="2" height="8"/><rect x="191" y="43" width="2" height="8"/><rect x="186" y="43" width="4" height="7"/><rect x="186" y="51" width="1.5" height="7"/><rect x="188.5" y="51" width="1.5" height="7"/></g></svg>';
 }
 // Банк данных: блок на упражнение, точки заполняются по мере накопленных повторений
 function dataBank() {

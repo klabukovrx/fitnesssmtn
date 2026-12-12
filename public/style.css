@@ -677,3 +677,6 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .tray-n{font:700 13px/1 ui-monospace,Menlo,monospace;fill:#F2F2EE}
 .tray-s{font:600 5px/1 ui-monospace,Menlo,monospace;fill:#8A8E9A;letter-spacing:.12em}
 .tray-id{font:700 9px/1 ui-monospace,Menlo,monospace;fill:#F2F2EE;letter-spacing:.06em}
+
+/* Тело из сетки */
+.bfx-t text{font:600 4.6px/1 ui-monospace,Menlo,monospace;fill:#8A8E9A;letter-spacing:.06em;white-space:pre}
