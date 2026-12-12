@@ -948,14 +948,85 @@ function drawSkin(g, lm, W, H, k) {
   skinPart(g, img, R.neck, R.top, [nb[0] + yaw * sw * .35, nb[1]], [nb[0] + yaw * sw * .35 + up[0] * hl, nb[1] + up[1] * hl], R.hw, 6, 4, k0 * (1 - Math.abs(yaw) * .8), 0);
   g.restore(); return true;
 }
+// Объёмный скин: части тела — трубки по силуэту картинки, обтянутые её же текстурой; поворачиваются по трёхмерной позе
+const S3 = { gl: null, cv: null, prog: null, loc: {}, mesh: {}, tex: {}, bad: false };
+const V3 = { sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len: (a) => Math.hypot(a[0], a[1], a[2]), norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; } };
+function s3Init() {
+  if (S3.gl || S3.bad) return !!S3.gl;
+  const cv = document.createElement('canvas'); cv.id = 'ovl3'; ovl.parentNode.insertBefore(cv, ovl);
+  const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: true }); if (!gl) { S3.bad = true; cv.remove(); return false; }
+  const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec3 aL;attribute vec2 aN;attribute vec2 aUV;uniform vec3 uA,uAx,uCx,uZx;uniform vec2 uS,uView;varying vec2 vUV;varying vec3 vN;void main(){vec3 p=uA+uAx*aL.x*uS.x+uCx*aL.y*uS.y+uZx*aL.z*uS.y;vN=normalize(uCx*aN.x+uZx*aN.y);vUV=aUV;gl_Position=vec4(p.x/uView.x*2.-1.,1.-p.y/uView.y*2.,clamp(-p.z/uView.x*.6,-.99,.99),1.);}'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D uT;varying vec2 vUV;varying vec3 vN;void main(){vec4 t=texture2D(uT,vUV);float f=abs(normalize(vN).z);float rim=pow(1.-f,2.2);vec3 c=t.rgb*(.55+.6*f)+vec3(.45,.8,1.)*rim*.9;float a=max(t.a*(.5+.5*f),rim*.75)*smoothstep(.02,.2,t.a+rim*.5);if(a<.04)discard;gl_FragColor=vec4(c,min(1.,a));}'));
+  gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { S3.bad = true; cv.remove(); return false; }
+  ['uA', 'uAx', 'uCx', 'uZx', 'uS', 'uView', 'uT'].forEach((n) => { S3.loc[n] = gl.getUniformLocation(pr, n); }); ['aL', 'aN', 'aUV'].forEach((n) => { S3.loc[n] = gl.getAttribLocation(pr, n); });
+  S3.gl = gl; S3.cv = cv; S3.prog = pr; return true;
+}
+function s3Build(k) { // сетка частей по силуэту картинки
+  if (S3.mesh[k]) return S3.mesh[k];
+  const img = skinLoad(k); if (!img.complete || !img.naturalWidth) return null;
+  const gl = S3.gl, R = SKIN[k], IW = img.naturalWidth, IH = img.naturalHeight, tc = document.createElement('canvas'); tc.width = IW; tc.height = IH;
+  const g = tc.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, IW, IH).data;
+  const alpha = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= IW || y >= IH ? 0 : px[(y * IW + x) * 4 + 3]; };
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], sm = mid(R.sh[0], R.sh[1]), hm = mid(R.hp[0], R.hp[1]);
+  const defs = [];
+  for (let s2 = 0; s2 < 2; s2++) { defs.push({ id: 'th' + s2, A: R.hp[s2], B: R.kn[s2], hw: 58, p0: 22, p1: 10, dr: .95 }, { id: 'sn' + s2, A: R.kn[s2], B: R.an[s2], hw: 48, p0: 8, p1: 56, dr: .9 }, { id: 'ua' + s2, A: R.sh[s2], B: R.el[s2], hw: 38, p0: 16, p1: 8, dr: .92 }, { id: 'fa' + s2, A: R.el[s2], B: R.wr[s2], hw: 34, p0: 6, p1: 90, dr: .8 }); }
+  defs.push({ id: 'torso', A: sm, B: hm, hw: R.tw, p0: 42, p1: 56, dr: .56 }, { id: 'head', A: R.neck, B: R.top, hw: R.hw, p0: 6, p1: 6, dr: .95 });
+  const NU = 22, NA = 16, out = {};
+  defs.forEach((d) => {
+    const len = Math.hypot(d.B[0] - d.A[0], d.B[1] - d.A[1]), a = [(d.B[0] - d.A[0]) / len, (d.B[1] - d.A[1]) / len], c = [a[1], -a[0]], v = [], idx = [];
+    const ext = (u, sg) => { let last = 0, gap = 0; for (let t = 0; t <= d.hw; t++) { if (alpha(d.A[0] + a[0] * u + c[0] * t * sg, d.A[1] + a[1] * u + c[1] * t * sg) > 48) { last = t; gap = 0; } else if (++gap > 24) break; } return last; }; // фигура стеклянная, внутри есть прозрачные места
+    for (let i = 0; i < NU; i++) {
+      const u = -d.p0 + (len + d.p0 + d.p1) * i / (NU - 1), e1 = ext(u, 1), e0 = ext(u, -1), cap = i === 0 || i === NU - 1 ? .05 : 1, w = Math.max(1, (e1 + e0) / 2) * cap, off = (e1 - e0) / 2;
+      for (let j = 0; j <= NA; j++) { const an = j / NA * 6.2832, cx = Math.cos(an), sz = Math.sin(an), x = off + cx * w, rx = d.A[0] + a[0] * u + c[0] * x, ry = d.A[1] + a[1] * u + c[1] * x;
+        v.push(u, x, sz * w * d.dr, cx, sz, clamp(rx / IW, .002, .998), clamp(ry / IH, .002, .998)); }
+    }
+    for (let i = 0; i < NU - 1; i++) for (let j = 0; j < NA; j++) { const p0 = i * (NA + 1) + j, p1 = p0 + NA + 1; idx.push(p0, p1, p0 + 1, p0 + 1, p1, p1 + 1); }
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    out[d.id] = { vb, ib, n: idx.length, len };
+  });
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tc);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  out.tex = tex; out.srcT = Math.hypot(hm[0] - sm[0], hm[1] - sm[1]); out.srcSw = Math.hypot(R.sh[0][0] - R.sh[1][0], R.sh[0][1] - R.sh[1][1]);
+  return (S3.mesh[k] = out);
+}
+function s3Clear() { if (S3.gl && S3.cv.width) { S3.gl.clearColor(0, 0, 0, 0); S3.gl.clear(S3.gl.COLOR_BUFFER_BIT | S3.gl.DEPTH_BUFFER_BIT); } }
+function drawSkin3(lm, W, H, k, turn) {
+  if (!s3Init()) return false; const M = s3Build(k); if (!M) return false;
+  const gl = S3.gl, cv = S3.cv, L = S3.loc; if (cv.width !== W * 2) { cv.width = W * 2; cv.height = H * 2; }
+  gl.viewport(0, 0, cv.width, cv.height); s3Clear();
+  const ok = (i) => (lm[i].visibility || 0) >= .4; if (!ok(11) || !ok(12)) return false;
+  let P = (i) => [lm[i].x * W, lm[i].y * H, -(lm[i].z || 0) * W];
+  if (turn) { const cx = (lm[11].x + lm[12].x) / 2 * W, co = Math.cos(turn), si = Math.sin(turn), P0 = P; P = (i) => { const p = P0(i), x = p[0] - cx; return [cx + x * co + p[2] * si, p[1], -x * si + p[2] * co]; }; } // поворот вокруг вертикали — для проверки объёма
+  const mid = (a, b) => V3.mul(V3.add(a, b), .5), sm = mid(P(11), P(12)), sw = V3.len(V3.sub(P(11), P(12)));
+  const hips = ok(23) && ok(24), hm = hips ? mid(P(23), P(24)) : V3.add(sm, [0, sw * M.srcT / M.srcSw, 0]);
+  const U = V3.norm(V3.sub(hm, sm)), F = V3.norm(V3.cross(V3.norm(V3.sub(P(11), P(12))), U)), Rn = V3.norm(V3.cross(U, F));
+  const k0 = Math.max(V3.len(V3.sub(hm, sm)) / M.srcT, sw / M.srcSw * .8);
+  gl.useProgram(S3.prog); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, M.tex); gl.uniform1i(L.uT, 0); gl.uniform2f(L.uView, W, H);
+  const part = (id, A2, ax, cx, along) => { const m = M[id], zx = V3.cross(cx, ax);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib);
+    gl.enableVertexAttribArray(L.aL); gl.vertexAttribPointer(L.aL, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(L.aN); gl.vertexAttribPointer(L.aN, 2, gl.FLOAT, false, 28, 12); gl.enableVertexAttribArray(L.aUV); gl.vertexAttribPointer(L.aUV, 2, gl.FLOAT, false, 28, 20);
+    gl.uniform3fv(L.uA, A2); gl.uniform3fv(L.uAx, ax); gl.uniform3fv(L.uCx, cx); gl.uniform3fv(L.uZx, zx); gl.uniform2f(L.uS, along, k0); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); };
+  const swing = (v) => { const ax = V3.cross(U, v), sn = V3.len(ax), c = V3.dot(U, v); if (sn < 1e-4) return c > 0 ? Rn : V3.mul(Rn, -1); const kk = V3.mul(ax, 1 / sn); return V3.norm(V3.add(V3.add(V3.mul(Rn, c), V3.mul(V3.cross(kk, Rn), sn)), V3.mul(kk, V3.dot(kk, Rn) * (1 - c)))); };
+  const limb = (id, a, b) => { if (!ok(a) || !ok(b)) return; const A2 = P(a), d = V3.sub(P(b), A2), l = V3.len(d); if (l < 1) return; const ax = V3.mul(d, 1 / l); part(id, A2, ax, swing(ax), clamp(l / M[id].len, k0 * .3, k0 * 1.5)); };
+  part('torso', sm, U, Rn, V3.len(V3.sub(hm, sm)) / M.srcT);
+  for (let s2 = 0; s2 < 2; s2++) { limb('th' + s2, 23 + s2, 25 + s2); limb('sn' + s2, 25 + s2, 27 + s2); limb('ua' + s2, 11 + s2, 13 + s2); limb('fa' + s2, 13 + s2, 15 + s2); }
+  let er = ok(7) && ok(8) ? V3.norm(V3.sub(P(7), P(8))) : Rn; if (V3.dot(er, Rn) < .2) er = V3.norm(V3.add(er, Rn));
+  const up = V3.mul(U, -1), ha = V3.norm(V3.sub(up, V3.mul(er, V3.dot(up, er)))), hc = V3.norm(V3.mul(V3.sub(er, V3.mul(ha, V3.dot(er, ha))), -1));
+  part('head', V3.add(sm, V3.mul(up, 10 * k0)), ha, hc, k0);
+  return true;
+}
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 function draw(lm, res) {
   const W = vid.videoWidth, H = vid.videoHeight; if (ovl.width !== W) { ovl.width = W; ovl.height = H; }
-  const g = ovl.getContext('2d'); g.clearRect(0, 0, W, H); if (!lm) return;
+  const g = ovl.getContext('2d'); g.clearRect(0, 0, W, H); if (!lm) { s3Clear(); return; }
   const u = Math.max(3, W / 160), q8 = (v) => Math.round(v / u) * u; // привязка к сетке даёт «пиксельный» вид
   const vis = (p) => (p.visibility || 0) >= .4, seg = (color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'butt'; BONES.concat(HEAD).forEach(([a, b]) => { const p = lm[a], q = lm[b]; if (!vis(p) || !vis(q)) return; g.beginPath(); g.moveTo(q8(p.x * W), q8(p.y * H)); g.lineTo(q8(q.x * W), q8(q.y * H)); g.stroke(); }); };
   // голограмма: широкая фиолетовая основа, синяя середина, тонкая бирюзовая жила
-  const skinned = skinOf() && drawSkin(g, lm, W, H, skinOf());
+  const skinned = skinOf() && (drawSkin3(lm, W, H, skinOf()) || drawSkin(g, lm, W, H, skinOf())); if (!skinOf()) s3Clear();
   if (!skinned) { seg('rgba(108,58,255,.55)', u * 4.5); seg('rgba(40,60,255,.7)', u * 2.6); seg('rgba(120,255,230,.95)', u * .8);
     if (vis(lm[0]) && vis(lm[11]) && vis(lm[12])) { // шея и рамка головы
       const nx = q8((lm[11].x + lm[12].x) / 2 * W), ny = q8((lm[11].y + lm[12].y) / 2 * H), hx = lm[0].x * W, hy = lm[0].y * H, hr = Math.max(u * 3, Math.hypot((lm[7].x - lm[8].x) * W, (lm[7].y - lm[8].y) * H) * .75);
@@ -1235,4 +1306,4 @@ boot(); startDemos();
   document.querySelectorAll('#bgfx .col').forEach((el) => { const half = Array.from({ length: 26 }, line).join('   '); el.textContent = half + '   ' + half; });
 })();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
-window.__kuznya = { drawSkin, grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
+window.__kuznya = { drawSkin3, S3, drawSkin, grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
