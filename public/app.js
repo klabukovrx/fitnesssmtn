@@ -377,7 +377,8 @@ function adminCard() {
 }
 function viewGym() {
   const p = S.profile;
-  const items = Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<div class="gymitem"><button class="gi" data-a="how" data-ex="' + id + '" aria-label="Как делать: ' + esc(EX[id].name) + '">' + demoTag(id, 72) + '<span><b>' + esc(EX[id].name) + '</b><span class="small muted">' + esc(EX[id].cue) + '</span><span class="tags">' + tagOf(id) + '</span></span></button><button class="go" data-a="free" data-ex="' + id + '">Старт</button></div>').join('');
+  const bars = (id) => { let h = 7; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; let o = ''; for (let i = 0; i < 9; i++) { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; o += '<i style="width:' + (18 + h % 78) + '%' + (i % 4 === 3 ? ';background:none;border:1px solid #F2F2EE;height:5px' : '') + '"></i>'; } return o; };
+  const items = '<div class="dos-grid">' + Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<div class="dos' + (exIsInner(id) ? ' in' : '') + '"><button class="dos-top" data-a="how" data-ex="' + id + '" aria-label="Как делать: ' + esc(EX[id].name) + '"><span class="dos-name">' + esc(EX[id].name) + '</span><span class="dos-art"><span class="dos-bars" aria-hidden="true">' + bars(id) + '</span>' + demoTag(id, 104) + '</span></button><div class="dos-foot"><span class="tags">' + tagOf(id) + '</span><button class="go" data-a="free" data-ex="' + id + '">Старт</button></div></div>').join('') + '</div>';
   return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Нажми на упражнение, чтобы посмотреть технику. Где стоит метка «камера», повторения считаются сами.</p>' + items;
 }
 // Карта недели: дни как зоны на местности, маршрут между ними, босс — красный ромб

@@ -635,3 +635,18 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .cam-fx span:nth-child(2){right:14%;top:calc(78px + var(--safe-t,0px))}
 .cam-fx span:nth-child(3){left:22%;bottom:36%}
 .cam-fx span:nth-child(4){right:14%;bottom:36%}
+
+/* Зал: карточки-досье — цветная плашка с названием, синяя картинка со «строками данных» */
+.dos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dos{background:#0C0F2E;border-radius:12px!important;overflow:hidden;display:flex;flex-direction:column}
+.dos-top{display:flex;flex-direction:column;flex:1;background:none;border:0;padding:0;text-align:left;color:inherit}
+.dos-name{display:flex;align-items:center;min-height:52px;padding:8px 10px;background:#3BE23B;color:#0E2A12;font-family:var(--display);font-weight:400;font-size:17px;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere}
+.dos.in .dos-name{background:#2BD9FF;color:#06283A}
+.dos-art{position:relative;display:flex;justify-content:flex-end;align-items:flex-end;min-height:122px;padding:8px 4px 0;background:radial-gradient(circle at 78% 30%,rgba(255,255,255,.5) 0 2px,transparent 3px),radial-gradient(circle at 90% 62%,rgba(255,255,255,.4) 0 2px,transparent 3px),radial-gradient(circle at 60% 12%,rgba(255,255,255,.35) 0 1.5px,transparent 2.5px),linear-gradient(180deg,#0C0F2E 0 14%,#1F33E0 14% 100%)}
+.dos-art canvas.demo{background:transparent;border:0;flex:none;position:relative}
+.dos-bars{position:absolute;left:6px;top:22%;width:44%;display:flex;flex-direction:column;gap:4px}
+.dos-bars i{display:block;height:3px;background:#F2F2EE;opacity:.9}
+.dos-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px}
+.dos-foot .tags{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
+.dos-foot .tag{font-size:10px}
+.dos .go{flex:none;font-family:var(--display);font-weight:900;font-size:12px;text-transform:uppercase;background:var(--fire);color:var(--on);border:0;padding:9px 10px;min-height:36px}
