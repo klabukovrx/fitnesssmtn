@@ -196,3 +196,113 @@ canvas.demo{display:block;flex:0 0 auto;background:var(--raise);border-radius:12
 .brow .num{font-size:17px;color:var(--gold)}
 .brow.me{background:linear-gradient(90deg,rgba(255,106,31,.14),transparent);margin:0 -14px;padding-left:14px;padding-right:14px}
 #tabs button{max-width:104px}
+
+/* ============================================================
+   Тема «графический реализм»: чёрное поле, кислотный лайм, плоские
+   блоки, прямые углы, мелкие технические подписи моноширинным шрифтом.
+   Слой переопределяет токены и формы; разметка не меняется.
+   ============================================================ */
+:root{
+  --bg:#0A0A0A; --surface:#121212; --raise:#1C1C1C; --line:#2C2C2C;
+  --ink:#F4F4EE; --muted:#8C8C86;
+  --fire:#C8FF00; --fire2:#C8FF00; --inner:#5B7CFF; --gold:#C8FF00; --bad:#FF2D55; --good:#00F58A;
+  --display:"Inter Tight","Helvetica Neue",Arial,sans-serif;
+  --body:"Inter Tight","Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+*,*::before,*::after{border-radius:0!important}
+html,body{background:var(--bg)}
+body{background-image:radial-gradient(circle,#1E1E1E 1px,transparent 1.2px);background-size:18px 18px;letter-spacing:-.005em}
+h1,h2,h3{font-weight:900;letter-spacing:-.03em;line-height:.95}
+.num,.badge b,.streak b,.branch .lv,.kv b,.tile b,.brow .rk,.brow .num,.quest .rw,.supp .dose,.combo,.xp-live,.cam-count span,.exrow .num,.wd b{font-family:var(--mono);font-weight:700;letter-spacing:-.02em}
+.eyebrow,.tag,.sd,.wd,.streak span,.kv span,.field label,.field .lbl,#tabs button,.cam-title span,.small.muted{font-family:var(--mono);letter-spacing:.02em}
+.eyebrow{font-size:11px;letter-spacing:.14em;color:var(--muted)}
+.eyebrow::before{content:"// ";color:var(--fire)}
+
+/* блоки */
+.card{background:var(--surface);border:1px solid var(--line);position:relative;padding:16px 14px 14px}
+.card::before{content:"";position:absolute;top:-1px;left:-1px;width:22px;height:4px;background:var(--fire)}
+.card.boss::before{background:var(--bad)} .branch.in::before,.card:has(.list.in)::before{background:var(--inner)}
+.mission{background:var(--fire);border-color:var(--fire);color:#0A0A0A}
+.mission::before{display:none}
+.mission .eyebrow,.mission .small.muted,.mission .exrow .num{color:#0A0A0A}
+.mission .eyebrow::before{color:#0A0A0A}
+.mission h2{font-size:40px;letter-spacing:-.04em}
+.mission .exrow{border-top:1px solid rgba(10,10,10,.25);padding-top:6px}
+.mission .how{text-decoration-color:rgba(10,10,10,.5);font-weight:600}
+.mission .btn.fire{background:#0A0A0A;color:var(--fire);box-shadow:none}
+.mission div[style*="--good"]{color:#0A0A0A!important;font-weight:700}
+.strike{border-color:var(--line)}
+.warn{border:1px solid var(--line);border-left:4px solid var(--fire);color:var(--ink);background:var(--raise)}
+.banner{border-style:solid}
+
+/* кнопки */
+.btn{font-family:var(--display);font-weight:900;letter-spacing:-.01em;background:transparent;border:1px solid var(--ink);box-shadow:none}
+.btn.fire{background:var(--fire);color:#0A0A0A;border-color:var(--fire);box-shadow:none}
+.btn.fire::after{content:"→";font-family:var(--mono);font-weight:700;margin-left:2px}
+.btn.ghost{background:rgba(10,10,10,.7);border-color:rgba(244,244,238,.5)}
+.btn:active{transform:none;filter:invert(1)}
+.link{font-family:var(--mono);font-size:12.5px}
+.gymitem .go{background:var(--fire);color:#0A0A0A;font-family:var(--display);font-weight:900}
+.seg button{font-family:var(--mono);font-size:13px;background:transparent}
+.seg button[aria-pressed="true"]{background:var(--fire);border-color:var(--fire);color:#0A0A0A}
+.sw{background:var(--raise)} .sw::after{background:var(--muted)}
+.sw[aria-pressed="true"]{background:var(--fire)} .sw[aria-pressed="true"]::after{background:#0A0A0A}
+.field input,.field select{background:var(--surface);font-family:var(--mono);font-size:16px}
+.onb h1{font-size:54px;letter-spacing:-.05em}
+
+/* шапка и вкладки */
+.badge{background:var(--fire);width:64px;height:64px}
+.badge::after{display:none}
+.badge b{color:#0A0A0A;font-size:34px}
+.hud .rank{font-family:var(--mono);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.hud h1{font-size:26px}
+#tabs{background:#0A0A0A;border-top:1px solid var(--line);backdrop-filter:none}
+#tabs button{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;border-top:3px solid transparent;margin-top:-1px}
+#tabs button[aria-current="page"]{color:#0A0A0A;background:var(--fire);border-top-color:var(--fire)}
+
+/* шкалы: сегменты вместо плавной полосы */
+.bar{height:12px;background:var(--raise)}
+.bar i,.bar.gold i,.bar.inner i,.bar.hp i{background:var(--fire);-webkit-mask-image:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);mask-image:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px)}
+.bar.inner i{background:var(--inner)} .bar.hp i{background:var(--bad)}
+.bar.thin{height:8px}
+.gauge{height:10px;background:rgba(244,244,238,.2)}
+.gauge i{background:var(--fire)}
+
+/* детали */
+.tag{border-width:1px;font-size:10px;padding:2px 5px}
+.tag.out{color:var(--fire)} .tag.in{color:var(--inner)}
+.tag.now{background:var(--fire);color:#0A0A0A}
+.boss .face{background:#1A0A0E;border-color:var(--bad)}
+.sd{background:var(--raise)} .sd.on{background:var(--fire);color:#0A0A0A} .sd.today{border-color:var(--ink)}
+.sd i{filter:grayscale(1) contrast(1.4)}
+.sd.on i{filter:grayscale(1) brightness(0)}
+.hot{color:var(--fire)}
+.wd{background:var(--surface)} .wd.train b{color:var(--fire)} .wd.today{border-color:var(--ink)} .wd.done{background:var(--fire);border-color:var(--fire);color:#0A0A0A} .wd.done b{color:#0A0A0A}
+.kv div{background:var(--surface);border:1px solid var(--line)}
+.list li::before{width:8px;height:8px;background:var(--fire)} .list.in li::before{background:var(--inner)}
+.ach{background:var(--surface)} .ach.got{border-color:var(--fire)}
+.brow.me{background:var(--fire);color:#0A0A0A}
+.brow.me .num,.brow.me .rk,.brow.me .tag.out{color:#0A0A0A}
+.brow .num{color:var(--ink)}
+.quest .rw{color:var(--fire)} .quest.done .rw{color:var(--good)}
+canvas.demo{background:var(--raise);border:1px solid var(--line)}
+.toast{background:var(--fire);border:0;color:#0A0A0A;font-weight:800;box-shadow:none}
+.toast small{color:#0A0A0A;font-family:var(--mono);font-weight:500}
+#sheet{background:rgba(0,0,0,.86);backdrop-filter:none}
+.sheet-card{border-top:4px solid var(--fire)}
+
+/* экран камеры */
+.cam-shade{background:linear-gradient(180deg,rgba(0,0,0,.72),transparent 22%,transparent 55%,rgba(0,0,0,.85))}
+.ic{background:#0A0A0A;border:1px solid rgba(244,244,238,.5)}
+.cam-title b{font-family:var(--display);font-weight:900;letter-spacing:-.02em}
+.cam-hint{background:#0A0A0A;border:1px solid var(--ink);font-family:var(--mono);font-size:13px;font-weight:500}
+.cam-hint.bad{border-color:var(--bad);color:var(--bad)}
+.cam-count b{font-family:var(--display);font-weight:900;letter-spacing:-.06em;color:var(--ink)}
+.cam-count b.hit{color:var(--fire)}
+.combo{color:var(--fire)} .xp-live{color:var(--ink)}
+.cam-panel{background:rgba(6,6,6,.93);backdrop-filter:none}
+.cam-panel .huge{font-family:var(--display);font-weight:900;letter-spacing:-.06em;color:var(--fire)}
+.cam-panel .stats div{background:var(--surface)} .cam-panel .stats b{color:var(--fire);font-family:var(--mono)}
+.mission h2{font-size:clamp(24px,8.6vw,40px);overflow-wrap:anywhere;hyphens:auto}
+.btn,h1,h2,h3{word-spacing:.14em}

@@ -462,9 +462,9 @@ const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 
 function draw(lm, res) {
   const W = vid.videoWidth, H = vid.videoHeight; if (ovl.width !== W) { ovl.width = W; ovl.height = H; }
   const g = ovl.getContext('2d'); g.clearRect(0, 0, W, H); if (!lm) return;
-  g.lineWidth = Math.max(3, W / 160); g.lineCap = 'round'; g.strokeStyle = 'rgba(255,176,46,.85)';
+  g.lineWidth = Math.max(3, W / 160); g.lineCap = 'square'; g.strokeStyle = 'rgba(244,244,238,.9)';
   BONES.forEach(([a, b]) => { const p = lm[a], q = lm[b]; if ((p.visibility || 0) < .4 || (q.visibility || 0) < .4) return; g.beginPath(); g.moveTo(p.x * W, p.y * H); g.lineTo(q.x * W, q.y * H); g.stroke(); });
-  if (res && res.pts.length) { g.strokeStyle = res.ok ? '#58D36E' : '#FF4D5E'; g.lineWidth *= 1.6; g.beginPath(); res.pts.forEach((p, i) => (i ? g.lineTo(p.x * W, p.y * H) : g.moveTo(p.x * W, p.y * H))); g.stroke(); g.fillStyle = '#fff'; res.pts.forEach((p) => { g.beginPath(); g.arc(p.x * W, p.y * H, g.lineWidth * .8, 0, 7); g.fill(); }); }
+  if (res && res.pts.length) { g.strokeStyle = res.ok ? '#C8FF00' : '#FF2D55'; g.lineWidth *= 1.6; g.beginPath(); res.pts.forEach((p, i) => (i ? g.lineTo(p.x * W, p.y * H) : g.moveTo(p.x * W, p.y * H))); g.stroke(); g.fillStyle = '#fff'; res.pts.forEach((p) => { g.beginPath(); g.arc(p.x * W, p.y * H, g.lineWidth * .8, 0, 7); g.fill(); }); }
 }
 function loop() {
   raf = requestAnimationFrame(loop);
@@ -646,7 +646,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 
 /* ================= Запуск ================= */
 load();
-if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0E0F13'); tg.setBackgroundColor && tg.setBackgroundColor('#0E0F13'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0A0A0A'); tg.setBackgroundColor && tg.setBackgroundColor('#0A0A0A'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
 async function boot() {
   if (ME) render(); else app.innerHTML = '<div style="margin:auto;text-align:center"><h1 style="font-size:44px;color:var(--fire2)">Кузня</h1><p class="muted">Разжигаю горн…</p></div>';
   const wasOwner = isOwner(), lm = mondayOf(Date.now() - 7 * 864e5), lw = dayKey(lm);
