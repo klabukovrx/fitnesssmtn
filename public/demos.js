@@ -78,6 +78,7 @@ function drawBanner(cv, tick) {
   for (let k = 0; k < 5; k++) { const bx = Math.floor(rnd() * (W - 26)) + 4, by = Math.floor(rnd() * 10) + 3, bw = 8 + Math.floor(rnd() * 14); for (let x = 0; x < bw; x++) for (let y = 0; y < 2; y++) if (rnd() > .35) { const i = ((by + y * 2) * W + bx + x) * 4; px[i] = px[i + 1] = px[i + 2] = 245; } }
   g.putImageData(img, 0, 0);
   // ряд белых фигурок: позы упражнений контракта (у босса — «зубцы»)
+  if (cv.dataset.plain) return;
   const off = document.createElement('canvas'); off.width = W; off.height = H; const o = off.getContext('2d'); o.strokeStyle = '#fff'; o.fillStyle = '#fff'; o.lineCap = 'square';
   const n = ids.length || 7, cell = Math.min(17, (W - 16) / n), x0 = (W - cell * n) / 2, y0 = H - cell - 3;
   o.fillRect(x0 - 2, y0 - 3, cell * n + 4, 1);

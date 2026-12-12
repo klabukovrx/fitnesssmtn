@@ -561,3 +561,32 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 @keyframes endIn{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){.cam-panel h2.endtag{animation:none}}
 #cam:has(.endtag) :is(.cam-hint,.cam-hud,.gauge,.cam-bottom,#ovl){visibility:hidden}
+
+/* Серия как экспедиция: этапы-карточки и две большие кнопки */
+.exped{background:#232429;border:1px solid #3A3C44;padding:16px 14px;color:#E6E8F2}
+.ex-head{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;align-items:start}
+.ex-badge{background:#34363E;border-radius:8px!important;overflow:hidden;text-align:center}
+.ex-badge span{display:grid;place-items:center;height:56px;background:#BFE4EA;color:#232429}
+.ex-badge b{display:block;padding:6px 2px;font-family:var(--display);font-size:12px;text-transform:uppercase}
+.ex-title{font-family:var(--display);font-weight:400;font-size:clamp(20px,6.4vw,27px);line-height:1.02;text-transform:uppercase;color:#CFEFF2;letter-spacing:0;overflow-wrap:anywhere}
+.ex-list{margin:8px 0 0;padding-left:16px;font-size:13.5px;line-height:1.35;color:#F2F2EE}
+.stgs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:14px 0 12px}
+.stg{position:relative;min-height:128px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;padding:8px 4px 20px;text-align:center;border:1px solid #6F7382;border-radius:6px!important;overflow:hidden;background:#17181C}
+.stg::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:repeating-linear-gradient(0deg,#6A6E78 0 3px,transparent 3px 6px)}
+.stg b{position:relative;font-family:var(--display);font-size:13px;text-transform:uppercase;color:#D5E6EE}
+.stg-sub{position:relative;font-size:10.5px;text-transform:uppercase;line-height:1.25;color:#F2F2EE}
+.stg-err{position:absolute;top:6px;left:6px;right:6px;text-align:left;font-size:6.5px;line-height:1.3;text-transform:uppercase;color:#C9CDE4}
+.stg-dash{position:absolute;top:44%;left:50%;width:34%;height:8px;transform:translate(-50%,-50%);background:#C9CDE4}
+.stg.now{border:1.5px solid #F2F2EE}
+.stg.done::after{background:repeating-linear-gradient(0deg,#BFE4EA 0 3px,transparent 3px 6px)}
+.stg-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;opacity:.85}
+.stg-ok{position:absolute;top:22%;left:50%;width:44px;height:44px;transform:translateX(-50%)}
+.stg.done b,.stg.done .stg-sub{text-shadow:0 1px 3px #000}
+.stg.lock{opacity:.5}
+.stg.lock.prize{opacity:.75}
+.stg.prize .gl{position:absolute;top:22%;left:50%;transform:translateX(-50%)}
+.exped .sdays{margin-bottom:12px}
+.ex-acts{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ex-btn{display:flex;align-items:center;gap:8px;min-height:58px;padding:8px 10px;background:#E9E6EC;color:#232429;border:0;text-align:left;font-size:13px;line-height:1.2;text-transform:uppercase;letter-spacing:.04em;font-weight:500}
+.ex-btn.go{background:#D2F01E}
+.ex-btn i{flex:none;width:22px;height:22px;display:grid;place-items:center;font-style:normal;font-size:11px;border:1.5px solid #232429;border-radius:4px!important}

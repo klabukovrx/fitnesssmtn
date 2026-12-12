@@ -316,8 +316,18 @@ function viewToday() {
 function streakCard() {
   const m = mondayOf(), ti = wdIdx(), k = dayKey(), alive = S.streak.last === k || S.streak.last === dayKey(Date.now() - 864e5), n = alive ? S.streak.n : 0, doneToday = S.streak.last === k;
   const next = Object.keys(MILE).map(Number).find((x) => x > n);
-  const days = WD.map((w, i) => { const d = S.days[dayKey(m.getTime() + i * 864e5)], on = d && d.xp > 0; return '<div class="sd' + (on ? ' on' : '') + (i === ti ? ' today' : '') + '"><i>' + (on ? '🔥' : i < ti ? '·' : '') + '</i>' + w + '</div>'; }).join('');
-  return '<div class="card strike"><div class="row between"><span class="eyebrow" style="color:var(--fire2)">Ударный режим</span><span class="num small">' + n + ' дн. · +' + (alive ? streakPct() : 0) + '% к опыту</span></div><div class="sdays">' + days + '</div><div class="small ' + (doneToday ? 'muted' : 'hot') + '">' + (doneToday ? 'Сегодня засчитано.' : n ? 'Сегодня ещё не отмечено. Сделай хотя бы один подход до полуночи, иначе серия сгорит.' : 'Тренируйся каждый день: серия даёт бонус к опыту и награды.') + (next ? ' Награда за ' + next + ' дн. подряд: +' + MILE[next] + ' XP.' : '') + '</div></div>';
+  const days = WD.map((w, i) => { const d = S.days[dayKey(m.getTime() + i * 864e5)], on = d && d.xp > 0; return '<div class="sd' + (on ? ' on' : '') + (i === ti ? ' today' : '') + '"><i>' + (on ? '■' : i < ti ? '·' : '') + '</i>' + w + '</div>'; }).join('');
+  // серия как экспедиция: вчера пройдено, сегодня в работе, завтра закрыто, дальше — день с наградой
+  const yk = dayKey(Date.now() - 864e5), yd = S.days[yk], yOn = !!(yd && yd.xp > 0), td = S.days[k], num = doneToday ? n : n + 1;
+  const stage = (cls, top, title, sub, extra) => '<div class="stg ' + cls + '"><span class="stg-err">' + top + '</span>' + (extra || '<i class="stg-dash"></i>') + '<b>' + title + '</b><span class="stg-sub">' + sub + '</span></div>';
+  const cards = (num > 1 || yOn ? stage('done', '', 'День: ' + Math.max(1, num - 1), 'Пройден<br>Счёт: ' + fmtN(yd ? Math.round(yd.xp) : 0), '<canvas class="stg-art" data-banner="x" data-plain="1" data-tone="mag" data-seed="' + yk + '" aria-hidden="true"></canvas><svg class="stg-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l6 6L21 5" fill="none" stroke="#fff" stroke-width="3.2"/></svg>') : '') +
+    stage(doneToday ? 'done plain' : 'now', doneToday ? 'Принято //<br>Закрыто _' : 'Ошибка 1218 //<br>Ожидание _', 'День: ' + num, doneToday ? 'Засчитан<br>Счёт: ' + fmtN(td ? Math.round(td.xp) : 0) : 'Выполнение', doneToday ? '<svg class="stg-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l6 6L21 5" fill="none" stroke="#DDF5EE" stroke-width="3.2"/></svg>' : '') +
+    stage('lock', 'Ошибка 1218 //<br>Ожидание _', 'День: ' + (num + 1), 'Закрыт') +
+    (next ? stage('lock prize', '', 'День ' + next, 'Награда<br>+' + MILE[next] + ' XP', ic('star', 40)) : '');
+  return '<div class="exped"><div class="ex-head"><div class="ex-badge"><span>' + ic('flame', 34) + '</span><b>Серия: ' + n + '</b></div><div><h2 class="ex-title">' + (n ? 'Экспедиция продолжается' : 'Экспедиция не начата') + '</h2>' +
+    '<ul class="ex-list"><li>Один подход в день сохраняет серию.</li><li>Бонус к опыту сейчас: +' + (alive ? streakPct() : 0) + '%.</li><li>' + (doneToday ? 'Сегодня засчитано, жду завтра.' : n ? 'Сегодня ещё не отмечено: до полуночи, иначе серия сгорит.' : 'Начни сегодня — первый день уже считается.') + '</li></ul></div></div>' +
+    '<div class="stgs">' + cards + '</div><div class="sdays">' + days + '</div>' +
+    '<div class="ex-acts"><button class="ex-btn go" data-a="start-day"><i>▶</i>' + (doneToday ? 'Ещё один заход' : 'Продолжить экспедицию') + '</button><button class="ex-btn" data-a="share-hero"><i>↗</i>Поделиться серией</button></div></div>';
 }
 /* ---------- Рейтинг ---------- */
 const RB = { ex: 'xp', period: 'week', data: null, loading: false, err: '' };
