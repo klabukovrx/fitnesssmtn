@@ -302,6 +302,21 @@ function partsTray() {
     '<g transform="translate(180 118)"><circle r="65" fill="none" stroke="#3A2A2A" stroke-width="7"/><circle r="65" fill="none" stroke="#8A4A40" stroke-width="7" stroke-dasharray="2 5" pathLength="300"/><circle r="65" fill="none" stroke="#F2440F" stroke-width="7" stroke-dasharray="' + (got / n * 300) + ' 300" pathLength="300" transform="rotate(-90)"/><circle r="54" fill="url(#pt-o)"/><g transform="rotate(45)">' + X + '</g><g transform="rotate(-45)">' + X + '</g><circle r="27" fill="#141416" stroke="#3C3D42" stroke-width="1"/><circle r="21" fill="none" stroke="#2A2B2F" stroke-width="1"/><text y="3" text-anchor="middle" class="tray-n">' + got + '/' + n + '</text><text y="13" text-anchor="middle" class="tray-s">ДЕТАЛЕЙ</text></g>' +
     '<text x="180" y="212" text-anchor="middle" class="tray-id">K' + String(1000 + got * 137 + n).slice(-4) + 'U-' + n + '-' + String(got).padStart(2, '0') + '</text></svg><div class="tray-bot"><span>I465</span><span>X603</span></div><p>[Сборка...]<br>Отлито деталей . . . ' + got + ' из ' + n + '<br>Каждая деталь — достижение</p></div>';
 }
+// Ветки развития: дорожка из десяти ячеек на каждую группу мышц и три узла-вехи
+let trackOpen = '';
+const TRACK_NODES = [[3, 'up', 'Основа'], [6, 'flame', 'Сила'], [10, 'crown', 'Мастер']];
+function tracks() {
+  const L = lvlOf(S.xp), li = lvlInfo(S.xp), p = S.profile || {};
+  const row = (g) => { const gi = lvlInfo(S.groups[g] || 0, 20), inn = GROUPS[g][1] === 'in';
+    const cells = Array.from({ length: 10 }, (_, i) => { const lv = i + 1, node = TRACK_NODES.find((n) => n[0] === lv), full = gi.L >= lv, cur = gi.L + 1 === lv;
+      return '<span class="tk-c' + (full ? ' full' : '') + (node ? ' has' : '') + '">' + (node ? '<span class="tk-n' + (gi.L >= lv ? ' on' : '') + '">' + ic(node[1], 16) + '</span>' : '') + '<i' + (cur ? ' style="width:' + clamp(gi.pct, 6, 100) + '%"' : '') + '></i></span>'; }).join('');
+    return '<button class="tk' + (inn ? ' in' : '') + (trackOpen === g ? ' on' : '') + '" data-a="track" data-g="' + g + '" aria-expanded="' + (trackOpen === g) + '"><span class="tk-h"><b>' + GROUPS[g][0] + '</b><span>' + ic(inn ? 'core' : 'bell', 13) + '<em>+' + Math.max(0, gi.L - 1) + '</em></span></span><span class="tk-cells">' + cells + '</span></button>'; };
+  let tip = '';
+  if (trackOpen && GROUPS[trackOpen]) { const g = trackOpen, gi = lvlInfo(S.groups[g] || 0, 20), next = TRACK_NODES.find((n) => n[0] > gi.L);
+    const feed = Object.keys(EX).filter((id) => EX[id].g && EX[id].g[g] && (!EX[id].kb || p.kb > 0)).sort((a, b) => EX[b].g[g] - EX[a].g[g]).slice(0, 4).map((id) => EX[id].name);
+    tip = '<div class="tk-tip"><h3>' + GROUPS[g][0] + '</h3><p>Ветка растёт от опыта за упражнения на эту группу. Сейчас уровень ' + gi.L + ', до следующего: ' + fmtN(Math.ceil(gi.left)) + ' XP.</p>' + (feed.length ? '<p>Качают её: <a>' + feed.map(esc).join('</a>, <a>') + '</a>.</p>' : '') + '<p class="tk-av">' + (next ? 'Ближайшая веха: «' + next[2] + '» на уровне ' + next[0] : 'Все вехи пройдены') + '</p><p class="small">Вехи: ' + TRACK_NODES.map((n) => '«' + n[2] + '» — ур. ' + n[0]).join(', ') + '.</p></div>'; }
+  return '<div class="tracks"><div class="tk-top"><div><h2>Ветки</h2><p>Нажми на ветку, чтобы узнать, что её качает.</p></div><div class="tk-lvl"><span><b>Уровень ' + L + '</b><small>' + fmtN(Math.round(li.left)) + ' XP до след.</small></span><span class="tk-hatch"><i style="width:' + clamp(li.pct, 3, 100) + '%"></i></span><span class="tk-chip">' + Object.keys(GROUPS).reduce((n, g) => n + lvlOf(S.groups[g] || 0, 20) - 1, 0) + '</span></div></div>' + tip + Object.keys(GROUPS).map(row).join('') + '</div>';
+}
 let codexOpen = '';
 function codex() {
   const got = (ids) => ids.filter((id) => S.ach[id]).length, all = ACH.map((a) => a[0]), week = Date.now() - 7 * 864e5, fresh = (ids) => ids.filter((id) => S.ach[id] > week).length;
@@ -472,6 +487,7 @@ function viewHero() {
     '<div class="ch-body">' + bodyFx() + '<div class="ch-stats">' + grp + misc + '</div></div>' +
     '<div class="ch-bars"><div class="ch-xp"><i style="width:' + clamp(li.pct, 2, 100) + '%"></i></div><div class="ch-line"></div><div class="row between small"><span>Уровень ' + L + ' · ' + fmtN(S.xp) + ' XP</span><span>до следующего: ' + fmtN(li.left) + '</span></div></div>' +
     '<div class="ch-h">Снаряжение</div><div class="slots">' + slot('Гиря', p.kb ? p.kb + ' кг' : '', 'bell') + slot('Серия', S.streak.n ? S.streak.n + ' дн.' : '', 'flame') + slot('Друзья', ME && ME.invited ? String(ME.invited) : '', 'team') + slot('Лига', best < 99 ? best + ' место' : '', 'crown') + '</div></div>' +
+    tracks() +
     dataBank() +
     partsTray() +
     codex() +
@@ -780,6 +796,7 @@ document.addEventListener('click', (e) => {
   if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
   else if (a === 'how') showHow(b.dataset.ex);
   else if (a === 'hero-tab') { heroTab = b.dataset.t; render(); }
+  else if (a === 'track') { trackOpen = trackOpen === b.dataset.g ? '' : b.dataset.g; render(); }
   else if (a === 'codex') { codexOpen = codexOpen === b.dataset.c ? '' : b.dataset.c; render(); }
   else if (a === 'how-close') hideHow();
   else if (a === 'free') { hideHow(); const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
