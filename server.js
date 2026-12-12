@@ -45,6 +45,11 @@ db.exec('CREATE TABLE IF NOT EXISTS pays (charge TEXT PRIMARY KEY, user_id INTEG
 try { db.exec('ALTER TABLE users ADD COLUMN morning INTEGER NOT NULL DEFAULT 0'); } catch (e) {} // куплен сет «Утренняя зарядка»
 const MRN = Number(process.env.MORNING_STARS) || 99;
 const FRZ = { 1: Number(process.env.FREEZE_STARS) || 20, 3: Number(process.env.FREEZE_STARS3) || 50 }, FRZ_MAX = 9;
+// Дуэли: вызов соперника на раунд, сутки, три дня или неделю
+db.exec("CREATE TABLE IF NOT EXISTS duels (id INTEGER PRIMARY KEY AUTOINCREMENT, a INTEGER NOT NULL, b INTEGER NOT NULL, kind TEXT NOT NULL, ex TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created INTEGER NOT NULL, t0 INTEGER NOT NULL DEFAULT 0, t1 INTEGER NOT NULL DEFAULT 0, sa REAL NOT NULL DEFAULT 0, sb REAL NOT NULL DEFAULT 0, da INTEGER NOT NULL DEFAULT 0, db INTEGER NOT NULL DEFAULT 0, win INTEGER NOT NULL DEFAULT 0)");
+const DUEL = { round: { h: 24, prize: 50, name: 'один раунд' }, day: { h: 24, prize: 100, name: 'сутки' }, d3: { h: 72, prize: 200, name: 'три дня' }, week: { h: 168, prize: 300, name: 'неделя' } };
+const DUEL_EX = { squat: 'Приседания', pushup: 'Отжимания', lunge: 'Выпады назад', bridge: 'Ягодичный мост', plank: 'Планка' };
+const APP_URL = (process.env.APP_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')).replace(/\/+$/, '');
 const TRACK = new Set(['open', 'tab', 'cam', 'how', 'onb', 'share', 'invite']);
 const q = {
   useFreeze: db.prepare('UPDATE users SET freezes = freezes - 1, frz_day = ? WHERE id = ? AND freezes > 0'),
@@ -149,6 +154,74 @@ function auth(req) {
   return u;
 }
 
+/* ---------- Дуэли ---------- */
+const openBtn = (text) => (APP_URL ? { reply_markup: { inline_keyboard: [[{ text: text || 'Открыть Кузню', web_app: { url: APP_URL } }]] } } : {});
+function notify(uid, text) { if (BOT_TOKEN) tgApi('sendMessage', Object.assign({ chat_id: uid, text }, openBtn())).catch(() => {}); }
+const dq = {
+  mine: db.prepare("SELECT * FROM duels WHERE (a = ?1 OR b = ?1) AND (status != 'done' OR t1 > ?2) ORDER BY id DESC LIMIT 30"),
+  active: db.prepare("SELECT * FROM duels WHERE (a = ?1 OR b = ?1) AND status = 'active'"),
+  get: db.prepare('SELECT * FROM duels WHERE id = ?'),
+  open: db.prepare("SELECT COUNT(*) n FROM duels WHERE (a = ?1 OR b = ?1) AND status != 'done'"),
+  pair: db.prepare("SELECT COUNT(*) n FROM duels WHERE ((a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)) AND status != 'done'"),
+  add: db.prepare("INSERT INTO duels (a, b, kind, ex, status, created) VALUES (?, ?, ?, ?, 'pending', ?)"),
+  start: db.prepare("UPDATE duels SET status = 'active', t0 = ?, t1 = ? WHERE id = ? AND status = 'pending'"),
+  del: db.prepare("DELETE FROM duels WHERE id = ? AND status = 'pending'"),
+  stale: db.prepare("DELETE FROM duels WHERE status = 'pending' AND created < ?"),
+  done: db.prepare("UPDATE duels SET status = 'done', win = ?, t1 = ? WHERE id = ? AND status = 'active'"),
+  ptsA: db.prepare('UPDATE duels SET sa = sa + ? WHERE id = ?'), ptsB: db.prepare('UPDATE duels SET sb = sb + ? WHERE id = ?'),
+  oneA: db.prepare('UPDATE duels SET sa = ?, da = 1 WHERE id = ? AND da = 0'), oneB: db.prepare('UPDATE duels SET sb = ?, db = 1 WHERE id = ? AND db = 0'),
+  rivals: db.prepare('SELECT id, name, xp FROM users WHERE id != ? AND hidden = 0 ORDER BY seen_t DESC LIMIT 40'),
+};
+const duelTitle = (d) => (d.kind === 'round' ? 'раунд, ' + (DUEL_EX[d.ex] || d.ex).toLowerCase() : DUEL[d.kind].name);
+function duelSettle(d, now) { // подводим итог, если время вышло или в раунде оба сделали подход
+  if (d.status !== 'active' || !(now >= d.t1 || (d.kind === 'round' && d.da && d.db))) return;
+  const win = d.sa > d.sb ? d.a : d.sb > d.sa ? d.b : 0;
+  if (!dq.done.run(win, Math.min(now, d.t1), d.id).changes) return;
+  const A = q.user.get(d.a), B = q.user.get(d.b); if (!A || !B) return;
+  const prize = DUEL[d.kind].prize, sc = Math.round(d.sa) + ' : ' + Math.round(d.sb);
+  if (win && Math.min(d.sa, d.sb) > 0) { const W = win === d.a ? A : B, L = win === d.a ? B : A; q.gift.run(W.id, prize, 'Победа в дуэли: ' + L.name); addPoints(W.id, userDay(W, NaN, now), prize); }
+  q.act.run(d.a, now, 'duel', 'end'); q.act.run(d.b, now, 'duel', 'end');
+  const txt = (me, him, my, his) => 'Дуэль с ' + him.name + ' (' + duelTitle(d) + ') окончена. Счёт ' + Math.round(my) + ' : ' + Math.round(his) + '. ' + (!win ? 'Ничья.' : win === me.id ? 'Победа за тобой!' : 'В этот раз победил соперник.');
+  notify(d.a, txt(A, B, d.sa, d.sb)); notify(d.b, txt(B, A, d.sb, d.sa));
+}
+function duelScore(uid, ex, reps, pts, duelId, now) {
+  for (const d of dq.active.all(uid)) {
+    if (now >= d.t1) { duelSettle(d, now); continue; }
+    const isA = d.a === uid;
+    if (d.kind === 'round') { if (d.id !== duelId || d.ex !== ex) continue; (isA ? dq.oneA : dq.oneB).run(reps, d.id); duelSettle(dq.get.get(d.id), now); }
+    else (isA ? dq.ptsA : dq.ptsB).run(pts, d.id);
+  }
+}
+function duelApi(me, req, res, p, b) {
+  const now = Date.now();
+  if (p === '/api/duels' && req.method === 'GET') {
+    dq.stale.run(now - 48 * 3600e3);
+    dq.active.all(me.id).forEach((d) => duelSettle(d, now));
+    const list = dq.mine.all(me.id, now - 7 * 864e5).map((d) => { const isA = d.a === me.id, o = q.user.get(isA ? d.b : d.a);
+      return { id: d.id, kind: d.kind, ex: d.ex, status: d.status, mine: isA, my: Math.round(isA ? d.sa : d.sb), his: Math.round(isA ? d.sb : d.sa), myDone: !!(isA ? d.da : d.db), hisDone: !!(isA ? d.db : d.da), t1: d.t1, win: d.win === 0 ? 0 : d.win === me.id ? 1 : -1, opp: { id: o ? o.id : 0, name: o ? o.name : '—' } }; });
+    return send(res, 200, { now, list, rivals: dq.rivals.all(me.id), kinds: DUEL, exs: DUEL_EX });
+  }
+  if (p === '/api/duel' && req.method === 'POST') {
+    const to = Number(b.to), kind = String(b.kind || ''), ex = kind === 'round' ? String(b.ex || '') : '';
+    const o = Number.isSafeInteger(to) && to !== me.id ? q.user.get(to) : null;
+    if (!o || o.hidden || !DUEL[kind] || (kind === 'round' && !DUEL_EX[ex])) return send(res, 400, { error: 'params' });
+    if (dq.open.get(me.id).n >= 5) return send(res, 400, { error: 'many' });
+    if (dq.pair.get(me.id, to).n) return send(res, 400, { error: 'pair' });
+    const id = Number(dq.add.run(me.id, to, kind, ex, now).lastInsertRowid); q.act.run(me.id, now, 'duel', 'call');
+    notify(to, me.name + ' вызывает тебя на дуэль: ' + duelTitle({ kind, ex }) + '. Открой Кузню, чтобы принять вызов.');
+    return send(res, 200, { ok: true, id });
+  }
+  if (p === '/api/duel/act' && req.method === 'POST') {
+    const d = dq.get.get(Number(b.id) || 0), act = String(b.do || '');
+    if (!d || (d.a !== me.id && d.b !== me.id) || d.status !== 'pending') return send(res, 400, { error: 'gone' });
+    if (act === 'accept' && d.b === me.id) { dq.start.run(now, now + DUEL[d.kind].h * 3600e3, d.id); q.act.run(me.id, now, 'duel', 'accept'); notify(d.a, me.name + ' принял вызов. Дуэль началась: ' + duelTitle(d) + '.'); }
+    else if ((act === 'decline' && d.b === me.id) || (act === 'cancel' && d.a === me.id)) { dq.del.run(d.id); if (act === 'decline') notify(d.a, me.name + ' отказался от дуэли.'); }
+    else return send(res, 400, { error: 'params' });
+    return send(res, 200, { ok: true });
+  }
+  return null;
+}
+
 /* ---------- Оплата звёздами Telegram ---------- */
 const tgApi = (method, payload) => fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}), signal: AbortSignal.timeout(65000) }).then((r) => r.json());
 function grantFreeze(uid, n, charge, stars) { if (!q.pay.run(String(charge), uid, n, stars, Date.now()).changes) return false; q.addFreeze.run(n, uid); q.act.run(uid, Date.now(), 'buy', String(n)); return true; }
@@ -159,9 +232,21 @@ async function onUpdate(up) {
   if (pq) { const o = payOf(pq.invoice_payload), ok = !!(o && pq.currency === 'XTR' && pq.total_amount === o.price && q.user.get(o.uid));
     await tgApi('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pq.id, ok: true } : { pre_checkout_query_id: pq.id, ok: false, error_message: 'Покупка устарела. Откройте Кузню и попробуйте ещё раз.' }); return; }
   const m = up.message; if (!m) return;
+  if (typeof m.text === 'string' && /^\/start\b/.test(m.text) && m.chat && m.chat.type === 'private') { // приветствие с баннером и кнопкой входа
+    const name = (m.from && m.from.first_name) || '', cap = (name ? name + ', добро' : 'Добро') + ' пожаловать в Кузню!\n\nПоставь телефон напротив себя — камера сама считает повторения.\n\n🔥 Серия дней, уровни и рейтинг\n☀️ Утренняя зарядка на 5 минут\n⚔️ Дуэли с друзьями\n\nЖми кнопку ниже и сделай первый подход.';
+    let j = null; if (APP_URL) j = await tgApi('sendPhoto', Object.assign({ chat_id: m.chat.id, photo: WELCOME_ID || APP_URL + '/welcome.jpg?v=' + BUILD, caption: cap }, openBtn('Открыть Кузню'))).catch(() => null);
+    if (j && j.ok) { const ph = j.result.photo; if (ph && ph.length) WELCOME_ID = ph[ph.length - 1].file_id; } else await tgApi('sendMessage', Object.assign({ chat_id: m.chat.id, text: cap }, openBtn('Открыть Кузню')));
+    return;
+  }
   if (m.successful_payment) { const sp = m.successful_payment, o = payOf(sp.invoice_payload); if (o && (o.kind === 'mrn' ? grantMorning(o.uid, sp.telegram_payment_charge_id, sp.total_amount) : grantFreeze(o.uid, o.n, sp.telegram_payment_charge_id, sp.total_amount))) await tgApi('sendMessage', { chat_id: m.chat.id, text: o.kind === 'mrn' ? 'Оплата прошла. «Утренняя зарядка» открыта навсегда — она уже в Кузне.' : 'Оплата прошла. Заморозок добавлено: ' + o.n + '. Они уже в Кузне.' }); return; }
   if (OWNER_ID && m.chat && m.chat.type === 'private' && String(m.chat.id) !== String(OWNER_ID) && !/^\//.test(m.text || '')) { await tgApi('forwardMessage', { chat_id: OWNER_ID, from_chat_id: m.chat.id, message_id: m.message_id }); return; } // обращения пересылаем владельцу
   if (typeof m.text === 'string' && /^\/paysupport/.test(m.text)) await tgApi('sendMessage', { chat_id: m.chat.id, text: 'Вопросы по оплате: опишите, что случилось, одним сообщением в этом чате — владелец Кузни увидит обращение и ответит.' });
+}
+let WELCOME_ID = '';
+function botSetup() { // описание бота и команды: видны в пустом чате и в меню
+  tgApi('setMyCommands', { commands: [{ command: 'start', description: 'Открыть Кузню' }, { command: 'paysupport', description: 'Вопросы по оплате' }] }).catch(() => {});
+  tgApi('setMyDescription', { description: 'Кузня — тренировки, где повторения считает камера телефона. Серия дней, уровни, рейтинг, дуэли с друзьями и утренняя зарядка на 5 минут. Нажми «Запустить».' }).catch(() => {});
+  tgApi('setMyShortDescription', { short_description: 'Фитнес-трекер: камера считает повторения, серия дней, дуэли и рейтинг.' }).catch(() => {});
 }
 async function botLoop() { // получаем события оплаты длинным опросом
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let off = 0;
@@ -172,7 +257,7 @@ async function botLoop() { // получаем события оплаты дл�
     } catch (e) { await wait(5000); }
   }
 }
-if (BOT_TOKEN && !process.env.NO_BOT_POLL) botLoop();
+if (BOT_TOKEN && !process.env.NO_BOT_POLL) { botSetup(); botLoop(); }
 
 /* ---------- Рейтинг ---------- */
 function board(me, ex, from, to) {
@@ -259,6 +344,7 @@ async function api(req, res, url) {
         q.setLast.run(t, u.id);
         if (ok <= 0) continue;
         q.addReps.run(u.id, day, ex, ok); q.act.run(u.id, now, 'reps', ex + ':' + ok);
+        duelScore(u.id, ex, ok, ok * rule.pts, Number(it.duel) || 0, now);
         if (addPoints(u.id, day, ok * rule.pts) === 0) q.flag.run(day + ' дневной потолок очков', u.id);
         if (day > u.streak_last) { // ударный режим считает сервер и только по подходам с камерой
           let cont = u.streak_last === dayShift(day, -1);
@@ -299,6 +385,7 @@ async function api(req, res, url) {
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
   }
+  if (p === '/api/duels' || p === '/api/duel' || p === '/api/duel/act') { const r = duelApi(me, req, res, p, req.method === 'POST' ? await body(req) : {}); if (r !== null) return r; }
   if (p === '/api/morning/invoice' && req.method === 'POST') {
     if (me.morning || me.is_owner) return send(res, 200, { me: pub(me) });
     if (!BOT_TOKEN) { if (!DEV) return send(res, 503, { error: 'no_bot_token' }); grantMorning(me.id, 'dev-' + Date.now(), 0); return send(res, 200, { me: pub(q.user.get(me.id)) }); }
@@ -355,7 +442,7 @@ async function api(req, res, url) {
 }
 
 /* ---------- Статика ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.wasm': 'application/wasm', '.task': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon' };
 http.createServer((req, res) => {
   let url;
   try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400).end(); return; }

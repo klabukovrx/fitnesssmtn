@@ -873,3 +873,32 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 .mrn-list li{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;border-bottom:1px dashed var(--line);padding:4px 0}
 .mrn-list b{font-family:var(--mono);color:var(--fire)}
 .mrn-note{margin:8px 0 0;text-align:center}
+
+/* Дуэли */
+.du h3{font-size:22px}
+.du-row{border:1px solid var(--line);padding:10px 12px;margin:10px 0}
+.du-row.act{border-color:var(--fire)}
+.du-row.pend{border-style:dashed}
+.du-row p{margin:6px 0}
+.du-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.du-opp{font-size:16px}
+.du-kind{font:500 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.05em;color:#6FD8FF}
+.du-top em{margin-left:auto;font:600 11px/1 var(--mono);font-style:normal;text-transform:uppercase;color:var(--muted,#9a9ad8)}
+.du-top em.w{color:var(--fire)} .du-top em.l{color:#FF6B6B}
+.du-score{display:flex;align-items:flex-end;justify-content:center;gap:14px;margin:10px 0 6px;font:700 34px/1 var(--mono)}
+.du-score span{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:90px;opacity:.75}
+.du-score span.lead{color:var(--fire);opacity:1}
+.du-score small{font:500 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#fff;opacity:.7}
+.du-score i{font-style:normal;opacity:.5}
+.du-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.du-bar{border-color:#6FD8FF}
+.du-sheet{text-align:left;max-height:92vh;overflow:auto}
+.du-sheet h3{font-size:22px}
+.du-people{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+.du-p{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);background:none;color:#fff;text-align:left;font-size:15px}
+.du-p.on{border-color:var(--fire);background:rgba(214,242,26,.12)}
+.du-p small{margin-left:auto;font:500 11px/1 var(--mono);opacity:.7}
+.du-chips{display:flex;flex-wrap:wrap;gap:6px}
+.du-chips button{padding:9px 12px;border:1px solid var(--line);background:none;color:#fff;font-size:14px}
+.du-chips button.on{background:var(--fire);color:var(--on);border-color:var(--fire)}
+.du-hint{margin:0}

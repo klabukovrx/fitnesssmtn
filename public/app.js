@@ -345,7 +345,7 @@ function codex() {
 function viewToday() {
   const p = S.profile, prog = buildProgram(p), w = prog.week[wdIdx()], d = today(), b = boss(), qs = quests();
   const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
-  return ownerBar() + hud() + streakCard() + mornCard() +
+  return ownerBar() + duelBar() + hud() + streakCard() + mornCard() +
     '<div class="card contract"><h2 class="c-title">' + esc(w.name) + ' <span class="c-count">[' + (d.done ? w.items.length : w.items.filter((it) => (d.reps[it.ex] || 0) >= it.n).length) + '/' + w.items.length + ']</span></h2>' +
     '<span class="stripe-tag">' + (d.done ? 'Выполнен' : w.rest ? 'День отдыха' : prog.deload ? 'Разгрузка' : 'Приоритетный') + '</span>' +
     '<canvas class="banner-art" data-banner="' + w.items.map((it) => it.ex).join(',') + '" data-tone="' + (w.rest ? 'cyan' : 'red') + '" role="img" aria-label="Иллюстрация контракта"></canvas>' +
@@ -399,17 +399,17 @@ async function loadBoard() {
   catch (e) { RB.err = 'Не удалось загрузить рейтинг. Проверь связь и открой вкладку ещё раз.'; }
   RB.loading = false; if (tab === 'rank' && !run) render();
 }
+const face = (id) => { let h = 2166136261; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; const col = ['#FF4FC3', '#2BD9FF', '#E4F23A', '#FF5A36', '#B9A7FF'][h % 5]; let px = ''; for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; if (h & 4) px += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="1.05" height="1.05"/>' + (x < 2 ? '<rect x="' + (6 - x) + '" y="' + (y + 2) + '" width="1.05" height="1.05"/>' : ''); } return '<svg class="sq-av" viewBox="0 0 9 9" aria-hidden="true"><circle cx="4.5" cy="4.5" r="4.3" fill="#1B1C2A" stroke="#C9CDE4" stroke-width=".35"/><g fill="' + col + '">' + px + '</g></svg>'; };
 function viewRank() {
   const head = '<div class="cine" aria-hidden="true"><div class="cine-top"><span>S993</span><span>G963</span></div><canvas data-strata="1"></canvas><div class="cine-bot"><span>I465</span><span>X603</span></div><p>[Сканирование...]<br>Соперники . . . найдены<br>Сила сигнала . . . 100%</p></div><h2 style="font-size:28px">Рейтинг</h2>';
   if (!online) return head + '<div class="card"><p style="margin:0">' + (ME && ME.solo ? 'Сервер запущен без токена бота, поэтому профили и рейтинг выключены. Задай переменную BOT_TOKEN.' : 'Рейтинг работает только внутри Telegram и при наличии связи. Твои результаты сохранены и уйдут в зачёт при следующем входе.') + '</p></div>';
   const streak = RB.ex === 'streak', per = [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц']].concat(RB.ex === 'xp' ? [['all', 'Всё время']] : []);
   const d = RB.data, unitOf = streak ? ' дн.' : RB.ex === 'xp' ? ' очк.' : '';
   // строка отряда: портрет из пикселей, цветная метка-позиция, двойные полоски
-  const face = (id) => { let h = 2166136261; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; const col = ['#FF4FC3', '#2BD9FF', '#E4F23A', '#FF5A36', '#B9A7FF'][h % 5]; let px = ''; for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; if (h & 4) px += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="1.05" height="1.05"/>' + (x < 2 ? '<rect x="' + (6 - x) + '" y="' + (y + 2) + '" width="1.05" height="1.05"/>' : ''); } return '<svg class="sq-av" viewBox="0 0 9 9" aria-hidden="true"><circle cx="4.5" cy="4.5" r="4.3" fill="#1B1C2A" stroke="#C9CDE4" stroke-width=".35"/><g fill="' + col + '">' + px + '</g></svg>'; };
   const vmax = d && d.top.length ? Math.max.apply(null, d.top.map((r) => r.v)) || 1 : 1;
   const rows = d ? d.top.map((r) => '<div class="sq' + (r.me ? ' me' : '') + '">' + face(r.id) + '<div class="sq-b"><div class="sq-mini"><i></i><u></u></div><div class="sq-bar"><i style="width:' + clamp(r.v / vmax * 100, 2, 100) + '%"></i></div><div class="sq-n"><span class="sq-tag t' + Math.min(4, r.rank) + '">' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[(r.rank - 1) % 26] + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.me ? '<span class="sq-you">ты</span>' : '') + (isOwner() && !r.me ? '<button class="link" style="padding:0;font-size:12px" data-a="hide" data-id="' + r.id + '">скрыть</button>' : '') + '<span class="num">' + fmtN(r.v) + unitOf + '</span></div></div></div>').join('') : '';
   const lead = d && d.top.length ? '<div class="sq-ev"><b>' + esc(d.top[0].name) + '</b> держит первое место</div>' : '';
-  return head + '<p class="muted small" style="margin:-6px 0 0">В рейтинг идут только повторения, которые посчитала камера. Очки начисляет сервер: за повтор, без надбавки за вес гири. Ручной счёт остаётся в личном прогрессе.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
+  return head + duelCard() + '<p class="muted small" style="margin:6px 0 0">В рейтинг идут только повторения, которые посчитала камера. Очки начисляет сервер: за повтор, без надбавки за вес гири. Ручной счёт остаётся в личном прогрессе.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
     '<div class="field"><select id="rb-ex" aria-label="Что сравниваем">' + RB_EX.map((x) => '<option value="' + x[0] + '"' + (x[0] === RB.ex ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
     '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? frameFx(1, 'Поиск соперников', 'flat') : rows ? lead + rows : '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
@@ -421,7 +421,7 @@ let ADMIN = null;
 const STATS = { d: null, loading: false, open: 0, acts: {}, t: 0 };
 function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0) render(); }); }
 const ago = (t, now) => { if (!t) return 'ещё не заходил'; const m = Math.floor((now - t) / 60000); return m < 3 ? 'сейчас в сети' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : m < 2880 ? 'вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
-const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? (i === 'morning' ? 'Купил «Утреннюю зарядку»' : 'Купил заморозки: ' + i) : k; };
+const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'duel' ? (i === 'call' ? 'Вызвал на дуэль' : i === 'accept' ? 'Принял дуэль' : 'Дуэль окончена') : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? (i === 'morning' ? 'Купил «Утреннюю зарядку»' : 'Купил заморозки: ' + i) : k; };
 // Полоска владельца наверху экрана «Сегодня»: сколько людей в сети и за день, нажатие открывает воронку
 function ownerBar() {
   if (!isOwner() || (ME && ME.solo)) return '';
@@ -524,6 +524,50 @@ function tourShow() {
 }
 function tourStart() { if (run || !S.profile) return; TOUR.i = 0; tourShow(); }
 function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); if (el) el.remove(); S.set.tour = 1; save(); if (!run) render(); window.scrollTo(0, 0); }
+// Дуэли: вызов соперника на раунд, сутки, три дня или неделю
+const DU = { d: null, t: 0, loading: false, f: { to: 0, kind: 'day', ex: 'squat' }, err: '', seen: {} };
+const DU_K = { round: 'Раунд', day: 'Сутки', d3: '3 дня', week: 'Неделя' };
+const DU_HINT = { round: 'Один подход с камерой. У кого больше повторений — тот победил.', day: 'Кто наберёт больше очков с камерой за 24 часа.', d3: 'Кто наберёт больше очков с камерой за три дня.', week: 'Кто наберёт больше очков с камерой за неделю.' };
+function loadDuels(force) { if (!online || !ME || ME.solo || DU.loading || (!force && Date.now() - DU.t < 20000)) return; DU.loading = true;
+  api('/api/duels').then((r) => { DU.d = r; DU.t = Date.now(); r.off = r.now - Date.now(); }).catch(() => {}).then(() => { DU.loading = false; if ($('.du-sheet')) duelSheet(); else if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0 && !$('#sheet:not([hidden])')) render(); }); }
+const duLeft = (t1) => { const ms = t1 - (Date.now() + ((DU.d && DU.d.off) || 0)); if (ms <= 0) return 'подводим итог'; const h = ms / 3600e3; return 'осталось ' + (h >= 48 ? Math.ceil(h / 24) + ' дн.' : h >= 1 ? Math.ceil(h) + ' ч' : Math.max(1, Math.ceil(ms / 60000)) + ' мин'); };
+const duName = (d) => DU_K[d.kind] + (d.kind === 'round' ? ' · ' + ((EX[d.ex] || {}).name || d.ex) : '');
+function duelRow(d) {
+  const who = '<b class="du-opp">' + esc(d.opp.name) + '</b><span class="du-kind">' + esc(duName(d)) + '</span>';
+  const score = '<div class="du-score"><span class="' + (d.my >= d.his ? 'lead' : '') + '"><small>Ты</small>' + d.my + '</span><i>:</i><span class="' + (d.his > d.my ? 'lead' : '') + '"><small>' + esc(d.opp.name.split(' ')[0].slice(0, 10)) + '</small>' + d.his + '</span></div>';
+  if (d.status === 'pending') return '<div class="du-row pend"><div class="du-top">' + who + '</div>' + (d.mine ? '<p class="small muted">Ждём ответа соперника.</p><button class="link" data-a="du-act" data-do="cancel" data-id="' + d.id + '">Отменить вызов</button>' : '<p class="small">Тебя вызывают на дуэль.</p><div class="du-btns"><button class="btn fire" data-a="du-act" data-do="accept" data-id="' + d.id + '">Принять</button><button class="btn" data-a="du-act" data-do="decline" data-id="' + d.id + '">Отказаться</button></div>') + '</div>';
+  if (d.status === 'active') return '<div class="du-row act"><div class="du-top">' + who + '<em>' + duLeft(d.t1) + '</em></div>' + score + (d.kind === 'round' ? (d.myDone ? '<p class="small muted">Твой подход засчитан. ' + (d.hisDone ? '' : 'Ждём соперника.') + '</p>' : '<button class="btn fire block" data-a="du-go" data-id="' + d.id + '" data-ex="' + d.ex + '">Сделать свой подход</button><p class="small muted">Попытка одна, считает только камера.</p>') : '<p class="small muted">В счёт идут очки за подходы с камерой.</p>') + '</div>';
+  return '<div class="du-row done"><div class="du-top">' + who + '<em class="' + (d.win > 0 ? 'w' : d.win < 0 ? 'l' : '') + '">' + (d.win > 0 ? 'Победа' : d.win < 0 ? 'Поражение' : 'Ничья') + '</em></div>' + score + '</div>';
+}
+function duelCard() {
+  if (!online || !ME || ME.solo) return '';
+  loadDuels(); const d = DU.d;
+  const rows = !d ? '<p class="small muted">Загружаю…</p>' : d.list.length ? d.list.map(duelRow).join('') : '<p class="small muted" style="margin:0 0 10px">Пока нет дуэлей. Выбери соперника и формат: один раунд, сутки, три дня или неделя. Победителю — бонусный опыт.</p>';
+  return '<div class="card du" id="duels"><div class="row between"><h3>⚔ Дуэли</h3><button class="link" data-a="du-refresh">Обновить</button></div>' + rows + '<button class="btn block" data-a="du-new">Вызвать на дуэль</button></div>';
+}
+function duelBar() { // на экране «Сегодня»: входящие вызовы и идущие дуэли
+  if (!online || !ME || ME.solo) return ''; loadDuels(); const d = DU.d; if (!d) return '';
+  const inc = d.list.filter((x) => x.status === 'pending' && !x.mine).length, act = d.list.filter((x) => x.status === 'active');
+  if (!inc && !act.length) return '';
+  const a = act[0];
+  return '<button class="obar du-bar" data-a="du-open"><span>⚔</span>' + (inc ? '<span>Вызов на дуэль: <b>' + inc + '</b></span>' : '<span>' + esc(a.opp.name.slice(0, 14)) + ' <b>' + a.my + ' : ' + a.his + '</b></span>') + '<em>Дуэли →</em></button>';
+}
+function duelSheet() {
+  let el = $('#sheet'); if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
+  const d = DU.d, f = DU.f, riv = (d && d.rivals) || [];
+  const people = riv.length ? '<div class="du-people">' + riv.map((r) => '<button class="du-p' + (f.to === r.id ? ' on' : '') + '" data-a="du-pick" data-id="' + r.id + '">' + face(r.id) + '<span>' + esc(r.name) + '</span><small>' + r.xp + ' XP</small></button>').join('') + '</div>' : '<p class="small muted">Пока некого вызвать. Пригласи друга — и сразись с ним.</p><button class="btn block" data-a="share">Пригласить друга</button>';
+  const kinds = '<div class="du-chips">' + Object.keys(DU_K).map((k) => '<button class="' + (f.kind === k ? 'on' : '') + '" data-a="du-kind" data-k="' + k + '">' + DU_K[k] + '</button>').join('') + '</div><p class="small muted du-hint">' + DU_HINT[f.kind] + ' Приз победителю: +' + ((d && d.kinds[f.kind].prize) || 0) + ' XP.</p>';
+  const exs = f.kind === 'round' && d ? '<span class="eyebrow">Упражнение</span><div class="du-chips">' + Object.keys(d.exs).map((k) => '<button class="' + (f.ex === k ? 'on' : '') + '" data-a="du-ex" data-k="' + k + '">' + esc(d.exs[k]) + '</button>').join('') + '</div>' : '';
+  el.innerHTML = '<div class="sheet-card du-sheet" role="dialog" aria-label="Новая дуэль"><h3>⚔ Новая дуэль</h3><span class="eyebrow">Соперник</span>' + (d ? people : '<p class="small muted">Загружаю…</p>') + '<span class="eyebrow">Формат</span>' + kinds + exs + (DU.err ? '<p class="err">' + esc(DU.err) + '</p>' : '') + '<button class="btn fire block" data-a="du-send"' + (f.to ? '' : ' disabled') + '>Бросить вызов</button><button class="btn block" data-a="how-close">Закрыть</button></div>';
+  el.hidden = false;
+}
+async function duelSend() {
+  const f = DU.f; if (!f.to) return; DU.err = '';
+  try { await api('/api/duel', { method: 'POST', body: { to: f.to, kind: f.kind, ex: f.ex } }); track('share', 'duel-' + f.kind); f.to = 0; hideHow(); toast('Вызов отправлен', 'Ждём ответа соперника'); loadDuels(true); }
+  catch (e) { DU.err = e.status === 400 ? 'Не получилось: с этим соперником уже есть дуэль или у тебя слишком много дуэлей (максимум 5).' : 'Нет связи с сервером.'; duelSheet(); }
+}
+async function duelAct(id, what) { try { await api('/api/duel/act', { method: 'POST', body: { id, do: what } }); if (what === 'accept') toast('Дуэль началась', 'Удачи!'); } catch (e) { toast('Дуэль уже недоступна'); } loadDuels(true); }
+function duelGo(id, ex) { if (!EX[ex]) return; startRun([{ ex, sets: 1, n: EX[ex].hold ? 180 : 60 }], 'Дуэль', false); run.duel = id; }
 // Платный сет «Утренняя зарядка»: пять минут на всё тело, первый запуск бесплатно
 const MORN = [['squat', [10, 12, 15]], ['pushup', [5, 8, 12]], ['lunge', [8, 10, 12]], ['bridge', [10, 12, 15]], ['birddog', [8, 10, 12]], ['plank', [20, 30, 40]]];
 const mornOwned = () => realOwner() ? !asUser : !!(ME && ME.morning);
@@ -912,7 +956,7 @@ function commitSet() {
   // В рейтинг уходит только то, что посчитала камера: ручные нажатия и ручной таймер остаются личным прогрессом.
   const cam = !run.auto ? 0 : ex.hold ? Math.floor(run.camHeld == null ? c.held : run.camHeld) : Math.max(0, c.n - (c.man || 0));
   run.lastCam = cam;
-  if (cam > 0) logEvent({ ex: it.ex, amount: cam, cam: 1 });
+  if (cam > 0) logEvent(Object.assign({ ex: it.ex, amount: cam, cam: 1 }, run.duel ? { duel: run.duel } : {}));
   if (amount > 0) {
     const d = today(), xp = Math.round(run.setXp + (amount >= it.n ? 15 : 0));
     d.reps[it.ex] = (d.reps[it.ex] || 0) + amount; S.totals[it.ex] = (S.totals[it.ex] || 0) + amount;
@@ -1008,6 +1052,15 @@ document.addEventListener('click', (e) => {
   else if (a === 'tour-skip') tourEnd();
   else if (a === 'frz-shop') shopOpen();
   else if (a === 'morn-go') mornGo();
+  else if (a === 'du-new') { DU.err = ''; duelSheet(); loadDuels(true); }
+  else if (a === 'du-pick') { DU.f.to = +b.dataset.id; duelSheet(); }
+  else if (a === 'du-kind') { DU.f.kind = b.dataset.k; duelSheet(); }
+  else if (a === 'du-ex') { DU.f.ex = b.dataset.k; duelSheet(); }
+  else if (a === 'du-send') duelSend();
+  else if (a === 'du-act') duelAct(+b.dataset.id, b.dataset.do);
+  else if (a === 'du-go') duelGo(+b.dataset.id, b.dataset.ex);
+  else if (a === 'du-refresh') loadDuels(true);
+  else if (a === 'du-open') { tab = 'rank'; render(); setTimeout(() => { const el = $('#duels'); if (el) el.scrollIntoView({ block: 'start' }); }, 60); }
   else if (a === 'morn-buy') mornBuy();
   else if (a === 'frz-buy') shopBuy(+b.dataset.n);
   else if (a === 'view-as') { if (!realOwner()) return; asUser = b.dataset.v == null ? false : b.dataset.v === '1'; try { localStorage.setItem(KEY + '.asuser', asUser ? '1' : '0'); } catch (e) {} RB.data = null; ADMIN = null; STATS.d = null; viewChip(); render(); toast(asUser ? 'Вид участника' : 'Вид владельца', asUser ? 'Так приложение видят остальные' : 'Вернулись все твои разделы'); }
