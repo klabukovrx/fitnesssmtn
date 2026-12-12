@@ -154,6 +154,31 @@ function auth(req) {
   return u;
 }
 
+/* ---------- Резервные копии базы ---------- */
+// Раз в сутки — копия на диске (храним 14 штук), раз в неделю — файл базы владельцу в Telegram, чтобы рейтинг пережил даже потерю диска.
+const BK_DIR = path.join(DATA_DIR, 'backup');
+function backupNow() {
+  fs.mkdirSync(BK_DIR, { recursive: true });
+  const f = path.join(BK_DIR, 'kuznya-' + new Date().toISOString().slice(0, 10) + '.db');
+  try { fs.rmSync(f, { force: true }); db.exec("VACUUM INTO '" + f.replace(/'/g, "''") + "'"); } catch (e) { console.error('backup', e && e.message); return null; }
+  fs.readdirSync(BK_DIR).filter((x) => /^kuznya-.*\.db$/.test(x)).sort().slice(0, -14).forEach((x) => fs.rmSync(path.join(BK_DIR, x), { force: true }));
+  return f;
+}
+async function backupSend(f) {
+  if (!BOT_TOKEN || !OWNER_ID || !f) return false;
+  const fd = new FormData(); fd.append('chat_id', String(OWNER_ID)); fd.append('caption', 'Резервная копия базы Кузни: участников ' + q.count.get().n + '. Сохрани файл — по нему можно восстановить рейтинг.');
+  fd.append('document', new Blob([fs.readFileSync(f)]), path.basename(f));
+  try { const j = await fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendDocument', { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) }).then((r) => r.json()); return !!j.ok; } catch (e) { return false; }
+}
+function backupTick() {
+  const mark = path.join(BK_DIR, 'sent.txt'), today = new Date().toISOString().slice(0, 10);
+  if (fs.existsSync(path.join(BK_DIR, 'kuznya-' + today + '.db'))) return;
+  const f = backupNow(); if (!f) return;
+  let last = 0; try { last = Number(fs.readFileSync(mark, 'utf8')) || 0; } catch (e) {}
+  if (Date.now() - last > 6.5 * 864e5) backupSend(f).then((ok) => { if (ok) fs.writeFileSync(mark, String(Date.now())); });
+}
+setTimeout(backupTick, 60000); setInterval(backupTick, 3600e3);
+
 /* ---------- Дуэли ---------- */
 const openBtn = (text) => (APP_URL ? { reply_markup: { inline_keyboard: [[{ text: text || 'Открыть Кузню', web_app: { url: APP_URL } }]] } } : {});
 function notify(uid, text) { if (BOT_TOKEN) tgApi('sendMessage', Object.assign({ chat_id: uid, text }, openBtn())).catch(() => {}); }
@@ -428,6 +453,11 @@ async function api(req, res, url) {
     if (!j || !j.ok) return send(res, 502, { error: 'invoice' });
     return send(res, 200, { link: j.result });
   }
+  if (p === '/api/admin/backup' && req.method === 'POST') { // владелец: копия базы сейчас, файлом в Telegram
+    if (!me.is_owner) return send(res, 403, { error: 'owner' });
+    const f = backupNow(), sent = await backupSend(f);
+    return send(res, 200, { ok: !!f, sent, persistent: !!process.env.RAILWAY_VOLUME_MOUNT_PATH || !!process.env.DATA_DIR });
+  }
   if (p === '/api/track' && req.method === 'POST') { // действия в приложении и отметка «я в сети»
     const b = await body(req), now = Date.now(), items = Array.isArray(b.items) ? b.items.slice(0, 20) : [];
     q.touch.run(now, me.id); q.visit.run(me.id, statDay(now));
@@ -449,6 +479,7 @@ async function api(req, res, url) {
     ];
     const users = db.prepare("SELECT id, name, username, created_at, seen_t, xp, streak, (SELECT COALESCE(SUM(amount), 0) FROM reps WHERE user_id = users.id AND day = ?) today, " + REPD + " days, (SELECT COUNT(*) FROM visits v WHERE v.user_id = users.id) vis, (SELECT kind || '|' || info FROM acts WHERE user_id = users.id ORDER BY id DESC LIMIT 1) last FROM users ORDER BY seen_t DESC, created_at DESC LIMIT 200").all(day);
     return send(res, 200, { now, online: n('SELECT COUNT(*) n FROM users WHERE seen_t > ?', now - 150000), today: n('SELECT COUNT(*) n FROM visits WHERE day = ?', day), yesterday: n('SELECT COUNT(*) n FROM visits WHERE day = ?', yd),
+      persistent: !!process.env.RAILWAY_VOLUME_MOUNT_PATH || !!process.env.DATA_DIR,
       pays: db.prepare('SELECT COUNT(*) n, COALESCE(SUM(stars), 0) s FROM pays').get(),
       total: funnel[0][1], fresh: n('SELECT COUNT(*) n FROM users WHERE created_at >= ?', dayStart), trained: n('SELECT COUNT(DISTINCT user_id) n FROM reps WHERE day = ?', day), funnel,
       users: users.map((u) => ({ id: u.id, name: u.name, un: u.username || '', created: u.created_at, seen: u.seen_t, on: u.seen_t > now - 150000, xp: u.xp, streak: u.streak, today: u.today, days: u.days, vis: u.vis, last: u.last || '' })) });
