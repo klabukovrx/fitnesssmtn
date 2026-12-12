@@ -136,11 +136,13 @@ function drawDunes(cv, t) {
   if (!grains) { const r = hash('dunes'); grains = Array.from({ length: 16000 }, () => [r() * W, r() * H, r(), r()]); }
   const g = cv.getContext('2d'), s = t / 1000; g.fillStyle = '#0B0B0D'; g.fillRect(0, 0, W, H);
   const img = g.getImageData(0, 0, W, H), px = img.data;
-  for (let i = 0; i < grains.length; i++) { const p = grains[i], x = p[0], y = p[1];
+  // крупинки плавно плывут вбок; яркость делится между двумя соседними точками, чтобы не было рывков
+  const put = (o, c, w, org) => { if (org) { px[o] = Math.min(255, px[o] + 255 * w); px[o + 1] = Math.min(255, px[o + 1] + 120 * w); px[o + 2] = Math.min(255, px[o + 2] + 60 * w); } else { px[o] = Math.min(255, px[o] + c * w); px[o + 1] = Math.min(255, px[o + 1] + c * w); px[o + 2] = Math.min(255, px[o + 2] + (c + 6) * w); } };
+  for (let i = 0; i < grains.length; i++) { const p = grains[i], y = p[1]; let x = (p[0] + s * (2 + p[3] * 4)) % W;
     let dens = .015; for (let k = 0; k < 5; k++) { const ry = 30 + k * 58 + Math.sin(x * .035 + k * 1.9 + s * .18) * 22 + Math.sin(x * .09 + k + s * .1) * 7, dy = y - ry; dens += dy > 0 ? Math.exp(-dy / 20) * 1.1 : Math.exp(dy / 2.5) * 1.1; }
-    if (p[2] > dens) continue;
-    const tw = .55 + .45 * Math.sin(s * 2.4 + p[3] * 40), o = (Math.floor(y) * W + Math.floor(x)) * 4, c = 120 + 135 * tw * p[3];
-    if (p[3] > .988) { px[o] = 255; px[o + 1] = 120; px[o + 2] = 60; } else { px[o] = c; px[o + 1] = c; px[o + 2] = c + 6; } }
+    const vis = Math.max(0, Math.min(1, (dens - p[2]) * 18 + 1)); if (vis <= 0) continue;   // мягкое появление вместо мигания
+    const tw = .55 + .45 * Math.sin(s * 2.4 + p[3] * 40), c = (120 + 135 * tw * p[3]) * vis, x0 = Math.floor(x), fx = x - x0, row = Math.floor(y) * W, org = p[3] > .988;
+    put((row + x0) * 4, c, 1 - fx, org); put((row + (x0 + 1) % W) * 4, c, fx, org); }
   g.putImageData(img, 0, 0);
 }
 // Слоистый рельеф из изолиний: шапка рейтинга
@@ -289,7 +291,7 @@ export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-stage]').forEach((cv) => { if (cv.offsetParent !== null) drawStage(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-body]').forEach((cv) => { if (cv.offsetParent !== null) drawBody(cv); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (!document.hidden) document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); if (t - last < 30) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-stage]').forEach((cv) => { if (cv.offsetParent !== null) drawStage(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-body]').forEach((cv) => { if (cv.offsetParent !== null) drawBody(cv); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';
