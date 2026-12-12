@@ -345,7 +345,7 @@ function codex() {
 function viewToday() {
   const p = S.profile, prog = buildProgram(p), w = prog.week[wdIdx()], d = today(), b = boss(), qs = quests();
   const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
-  return ownerBar() + hud() + streakCard() +
+  return ownerBar() + hud() + streakCard() + mornCard() +
     '<div class="card contract"><h2 class="c-title">' + esc(w.name) + ' <span class="c-count">[' + (d.done ? w.items.length : w.items.filter((it) => (d.reps[it.ex] || 0) >= it.n).length) + '/' + w.items.length + ']</span></h2>' +
     '<span class="stripe-tag">' + (d.done ? 'Выполнен' : w.rest ? 'День отдыха' : prog.deload ? 'Разгрузка' : 'Приоритетный') + '</span>' +
     '<canvas class="banner-art" data-banner="' + w.items.map((it) => it.ex).join(',') + '" data-tone="' + (w.rest ? 'cyan' : 'red') + '" role="img" aria-label="Иллюстрация контракта"></canvas>' +
@@ -421,7 +421,7 @@ let ADMIN = null;
 const STATS = { d: null, loading: false, open: 0, acts: {}, t: 0 };
 function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0) render(); }); }
 const ago = (t, now) => { if (!t) return 'ещё не заходил'; const m = Math.floor((now - t) / 60000); return m < 3 ? 'сейчас в сети' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : m < 2880 ? 'вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
-const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? 'Купил заморозки: ' + i : k; };
+const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? (i === 'morning' ? 'Купил «Утреннюю зарядку»' : 'Купил заморозки: ' + i) : k; };
 // Полоска владельца наверху экрана «Сегодня»: сколько людей в сети и за день, нажатие открывает воронку
 function ownerBar() {
   if (!isOwner() || (ME && ME.solo)) return '';
@@ -437,7 +437,7 @@ function statsCard() {
     return '<div class="fu' + (u.on ? ' on' : '') + '"><button class="fu-h" data-a="st-user" data-id="' + u.id + '" aria-expanded="' + op + '"><span class="fu-dot"></span><span class="fu-n"><b>' + esc(u.name) + '</b><small>' + ago(u.seen, d.now) + (u.last ? ' · ' + esc(actText(lk[0], lk[1] || '')) : '') + '</small></span><span class="fu-r">' + (u.today ? u.today + ' повт.' : '—') + '</span></button>' +
       (op ? '<div class="fu-b"><p class="small muted" style="margin:0 0 6px">Пришёл: ' + new Date(u.created).toLocaleDateString('ru-RU') + ' · заходил дней: ' + u.vis + ' · дней с камерой: ' + u.days + ' · серия: ' + u.streak + ' · очки: ' + fmtN(u.xp) + '</p>' + (!acts ? '<p class="small muted" style="margin:0">Загружаю…</p>' : acts.length ? acts.map((a) => '<div class="fu-a"><span>' + (statDayOf(a.t) === statDayOf(d.now) ? hm(a.t) : new Date(a.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' ' + hm(a.t)) + '</span>' + esc(actText(a.kind, a.info)) + '</div>').join('') : '<p class="small muted" style="margin:0">Действий пока не записано.</p>') + '</div>' : '') + '</div>'; }).join('');
   return '<div class="card" id="funnel"><div class="row between"><span class="eyebrow">Воронка (видно только владельцу)</span><button class="link" data-a="st-refresh">Обновить</button></div>' +
-    '<div class="kv st-kv"><div><b>' + d.online + '</b><span>сейчас в сети</span></div><div><b>' + d.today + '</b><span>заходили сегодня</span></div><div><b>' + d.yesterday + '</b><span>вчера</span></div><div><b>' + d.trained + '</b><span>занимались сегодня</span></div><div><b>' + d.fresh + '</b><span>новых сегодня</span></div><div><b>' + d.total + '</b><span>всего участников</span></div></div>' + (d.pays ? '<p class="small" style="margin:-6px 0 12px">Покупок заморозки: <b>' + d.pays.n + '</b> · получено звёзд: <b>' + d.pays.s + '</b></p>' : '') +
+    '<div class="kv st-kv"><div><b>' + d.online + '</b><span>сейчас в сети</span></div><div><b>' + d.today + '</b><span>заходили сегодня</span></div><div><b>' + d.yesterday + '</b><span>вчера</span></div><div><b>' + d.trained + '</b><span>занимались сегодня</span></div><div><b>' + d.fresh + '</b><span>новых сегодня</span></div><div><b>' + d.total + '</b><span>всего участников</span></div></div>' + (d.pays ? '<p class="small" style="margin:-6px 0 12px">Покупок: <b>' + d.pays.n + '</b> · получено звёзд: <b>' + d.pays.s + '</b></p>' : '') +
     '<div class="fns">' + fun + '</div><span class="eyebrow" style="display:block;margin-top:14px">Участники: кто что делает</span>' + users + '<p class="small muted" style="margin:10px 0 0">Сутки считаются по московскому времени. «В сети» — был активен в последние две минуты. Лента действий пишется с этого обновления и хранится 60 дней.</p></div>';
 }
 const statDayOf = (t) => new Date(t + 180 * 60000).toISOString().slice(0, 10);
@@ -452,7 +452,7 @@ function viewGym() {
   const p = S.profile;
   const bars = (id) => { let h = 7; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; let o = ''; for (let i = 0; i < 9; i++) { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; o += '<i style="width:' + (18 + h % 78) + '%' + (i % 4 === 3 ? ';background:none;border:1px solid #F2F2EE;height:5px' : '') + '"></i>'; } return o; };
   const items = '<div class="dos-grid">' + Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<div class="dos' + (exIsInner(id) ? ' in' : '') + '"><button class="dos-top" data-a="how" data-ex="' + id + '" aria-label="Как делать: ' + esc(EX[id].name) + '"><span class="dos-name">' + esc(EX[id].name) + '</span><span class="dos-art"><span class="dos-bars" aria-hidden="true">' + bars(id) + '</span>' + demoTag(id, 104) + '</span></button><div class="dos-foot"><span class="tags">' + tagOf(id) + '</span><button class="go" data-a="free" data-ex="' + id + '">Старт</button></div></div>').join('') + '</div>';
-  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Нажми на упражнение, чтобы посмотреть технику. Где стоит метка «камера», повторения считаются сами.</p>' + items;
+  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Нажми на упражнение, чтобы посмотреть технику. Где стоит метка «камера», повторения считаются сами.</p>' + mornCard() + items;
 }
 // Карта недели: дни как зоны на местности, маршрут между ними, босс — красный ромб
 function weekMap(prog, m, ti) {
@@ -524,6 +524,36 @@ function tourShow() {
 }
 function tourStart() { if (run || !S.profile) return; TOUR.i = 0; tourShow(); }
 function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); if (el) el.remove(); S.set.tour = 1; save(); if (!run) render(); window.scrollTo(0, 0); }
+// Платный сет «Утренняя зарядка»: пять минут на всё тело, первый запуск бесплатно
+const MORN = [['squat', [10, 12, 15]], ['pushup', [5, 8, 12]], ['lunge', [8, 10, 12]], ['bridge', [10, 12, 15]], ['birddog', [8, 10, 12]], ['plank', [20, 30, 40]]];
+const mornOwned = () => realOwner() ? !asUser : !!(ME && ME.morning);
+const mornTry = () => !S.set.mtry;
+let mornBusy = false, mornErr = '';
+function mornCard() {
+  if (!S.profile) return '';
+  const own = mornOwned(), price = (ME && ME.mornPrice) || 99, lv = S.profile.level;
+  const list = MORN.map((m) => '<li><span>' + esc(EX[m[0]].name) + '</span><b>' + m[1][lv] + (EX[m[0]].hold ? ' с' : '') + '</b></li>').join('');
+  const btn = own ? '<button class="btn fire block" data-a="morn-go">Начать зарядку</button>' :
+    mornTry() ? '<button class="btn fire block" data-a="morn-go">Попробовать бесплатно</button><p class="small muted mrn-note">Первый раз бесплатно, дальше ' + price + ' ⭐ один раз и навсегда.</p>' :
+    online && ME && !ME.solo ? '<button class="btn fire block" data-a="morn-buy"' + (mornBusy ? ' disabled' : '') + '>Открыть навсегда · ' + price + ' ⭐</button><p class="small muted mrn-note">Оплата звёздами Telegram, один раз.</p>' : '<p class="small muted mrn-note">Покупка доступна внутри Telegram.</p>';
+  return '<div class="card mrn" id="morn"><div class="mrn-head"><span class="mrn-sun" aria-hidden="true"></span><div><span class="eyebrow">Сет · 5 минут · всё тело</span><h3>Утренняя зарядка</h3></div>' + (own ? '<span class="mrn-tag">Открыто</span>' : '') + '</div><p class="mrn-desc">Шесть упражнений без снаряжения и почти без пауз: ноги, грудь, спина и пресс. Камера считает повторения сама.</p><ul class="mrn-list">' + list + '</ul>' + btn + (mornErr ? '<p class="err">' + esc(mornErr) + '</p>' : '') + '</div>';
+}
+function mornGo() {
+  if (!mornOwned()) { if (!mornTry()) return mornBuy(); S.set.mtry = 1; save(); }
+  const lv = S.profile.level; startRun(MORN.map((m) => ({ ex: m[0], sets: 1, n: m[1][lv] })), 'Утренняя зарядка', false); run.rest = 12;
+}
+async function mornBuy() {
+  if (mornBusy) return; mornBusy = true; mornErr = ''; render(); track('share', 'morning');
+  const fin = (err) => { mornBusy = false; mornErr = err || ''; if (!run) render(); };
+  try {
+    const r = await api('/api/morning/invoice', { method: 'POST', body: {} });
+    if (r.me) { setMe(r.me); toast('Утренняя зарядка открыта', 'Навсегда'); return fin(); }
+    if (!r.link || !tg || !tg.openInvoice) return fin('Оплата работает только внутри Telegram.');
+    tg.openInvoice(r.link, (st) => { if (st !== 'paid') return fin(st === 'failed' ? 'Оплата не прошла.' : '');
+      let tries = 0; const tick = () => api('/api/me').then((x) => { if (x.me && x.me.morning) { setMe(x.me); toast('Утренняя зарядка открыта', 'Навсегда'); fin(); } else if (++tries < 8) setTimeout(tick, 1500); else fin('Оплата прошла, но сет ещё не открылся. Открой приложение заново через минуту.'); }).catch(() => { if (++tries < 8) setTimeout(tick, 1500); else fin(); });
+      tick(); });
+  } catch (e) { fin('Не удалось открыть оплату. Попробуй ещё раз.'); }
+}
 // Магазин заморозок: оплата звёздами Telegram
 const SHOP = { d: null, busy: false, err: '' };
 function shopShow() {
@@ -977,6 +1007,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'tour-next') { if (TOUR_STEPS[TOUR.i].last || TOUR.i >= TOUR_STEPS.length - 1) tourEnd(); else { TOUR.i++; tourShow(); } }
   else if (a === 'tour-skip') tourEnd();
   else if (a === 'frz-shop') shopOpen();
+  else if (a === 'morn-go') mornGo();
+  else if (a === 'morn-buy') mornBuy();
   else if (a === 'frz-buy') shopBuy(+b.dataset.n);
   else if (a === 'view-as') { if (!realOwner()) return; asUser = b.dataset.v == null ? false : b.dataset.v === '1'; try { localStorage.setItem(KEY + '.asuser', asUser ? '1' : '0'); } catch (e) {} RB.data = null; ADMIN = null; STATS.d = null; viewChip(); render(); toast(asUser ? 'Вид участника' : 'Вид владельца', asUser ? 'Так приложение видят остальные' : 'Вернулись все твои разделы'); }
   else if (a === 'tour-start') tourStart();

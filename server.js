@@ -42,10 +42,13 @@ try { db.exec('ALTER TABLE users ADD COLUMN freezes INTEGER NOT NULL DEFAULT 1')
 try { db.exec("ALTER TABLE users ADD COLUMN frz_day TEXT NOT NULL DEFAULT ''"); } catch (e) {} // какой пропущенный день спасён последним
 // // каждому одна в подарок
 db.exec('CREATE TABLE IF NOT EXISTS pays (charge TEXT PRIMARY KEY, user_id INTEGER NOT NULL, n INTEGER NOT NULL, stars INTEGER NOT NULL, t INTEGER NOT NULL)');
+try { db.exec('ALTER TABLE users ADD COLUMN morning INTEGER NOT NULL DEFAULT 0'); } catch (e) {} // куплен сет «Утренняя зарядка»
+const MRN = Number(process.env.MORNING_STARS) || 99;
 const FRZ = { 1: Number(process.env.FREEZE_STARS) || 20, 3: Number(process.env.FREEZE_STARS3) || 50 }, FRZ_MAX = 9;
 const TRACK = new Set(['open', 'tab', 'cam', 'how', 'onb', 'share', 'invite']);
 const q = {
   useFreeze: db.prepare('UPDATE users SET freezes = freezes - 1, frz_day = ? WHERE id = ? AND freezes > 0'),
+  setMorning: db.prepare('UPDATE users SET morning = 1 WHERE id = ?'),
   addFreeze: db.prepare('UPDATE users SET freezes = freezes + ? WHERE id = ?'),
   pay: db.prepare('INSERT OR IGNORE INTO pays (charge, user_id, n, stars, t) VALUES (?, ?, ?, ?, ?)'),
   unclaim: db.prepare('DELETE FROM claims WHERE user_id = ? AND key = ?'),
@@ -149,13 +152,14 @@ function auth(req) {
 /* ---------- Оплата звёздами Telegram ---------- */
 const tgApi = (method, payload) => fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}), signal: AbortSignal.timeout(65000) }).then((r) => r.json());
 function grantFreeze(uid, n, charge, stars) { if (!q.pay.run(String(charge), uid, n, stars, Date.now()).changes) return false; q.addFreeze.run(n, uid); q.act.run(uid, Date.now(), 'buy', String(n)); return true; }
-const payOf = (payload) => { const m = /^frz:(\d{1,15}):(1|3):\d+$/.exec(String(payload || '')); return m ? { uid: Number(m[1]), n: Number(m[2]) } : null; };
+function grantMorning(uid, charge, stars) { if (!q.pay.run(String(charge), uid, 0, stars, Date.now()).changes) return false; q.setMorning.run(uid); q.act.run(uid, Date.now(), 'buy', 'morning'); return true; }
+const payOf = (payload) => { const m = /^(frz|mrn):(\d{1,15}):(1|3):\d+$/.exec(String(payload || '')); return m ? { kind: m[1], uid: Number(m[2]), n: Number(m[3]), price: m[1] === 'mrn' ? MRN : FRZ[Number(m[3])] } : null; };
 async function onUpdate(up) {
   const pq = up.pre_checkout_query;
-  if (pq) { const o = payOf(pq.invoice_payload), ok = !!(o && pq.currency === 'XTR' && pq.total_amount === FRZ[o.n] && q.user.get(o.uid));
+  if (pq) { const o = payOf(pq.invoice_payload), ok = !!(o && pq.currency === 'XTR' && pq.total_amount === o.price && q.user.get(o.uid));
     await tgApi('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pq.id, ok: true } : { pre_checkout_query_id: pq.id, ok: false, error_message: 'Покупка устарела. Откройте Кузню и попробуйте ещё раз.' }); return; }
   const m = up.message; if (!m) return;
-  if (m.successful_payment) { const sp = m.successful_payment, o = payOf(sp.invoice_payload); if (o && grantFreeze(o.uid, o.n, sp.telegram_payment_charge_id, sp.total_amount)) await tgApi('sendMessage', { chat_id: m.chat.id, text: 'Оплата прошла. Заморозок добавлено: ' + o.n + '. Они уже в Кузне.' }); return; }
+  if (m.successful_payment) { const sp = m.successful_payment, o = payOf(sp.invoice_payload); if (o && (o.kind === 'mrn' ? grantMorning(o.uid, sp.telegram_payment_charge_id, sp.total_amount) : grantFreeze(o.uid, o.n, sp.telegram_payment_charge_id, sp.total_amount))) await tgApi('sendMessage', { chat_id: m.chat.id, text: o.kind === 'mrn' ? 'Оплата прошла. «Утренняя зарядка» открыта навсегда — она уже в Кузне.' : 'Оплата прошла. Заморозок добавлено: ' + o.n + '. Они уже в Кузне.' }); return; }
   if (OWNER_ID && m.chat && m.chat.type === 'private' && String(m.chat.id) !== String(OWNER_ID) && !/^\//.test(m.text || '')) { await tgApi('forwardMessage', { chat_id: OWNER_ID, from_chat_id: m.chat.id, message_id: m.message_id }); return; } // обращения пересылаем владельцу
   if (typeof m.text === 'string' && /^\/paysupport/.test(m.text)) await tgApi('sendMessage', { chat_id: m.chat.id, text: 'Вопросы по оплате: опишите, что случилось, одним сообщением в этом чате — владелец Кузни увидит обращение и ответит.' });
 }
@@ -196,7 +200,7 @@ async function api(req, res, url) {
   const me = auth(req);
   if (!me) return send(res, 401, { error: 'auth' });
   { const now = Date.now(); if (now - (me.seen_t || 0) > 30000) { q.touch.run(now, me.id); q.visit.run(me.id, statDay(now)); } }
-  const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, freezes: u.freezes || 0, frzDay: u.frz_day || '', xp: u.xp, streak: u.streak, streakLast: u.streak_last, invited: q.invited.get(u.id).n, users: u.is_owner ? q.count.get().n : undefined });
+  const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, freezes: u.freezes || 0, morning: !!(u.morning || u.is_owner), mornPrice: MRN, frzDay: u.frz_day || '', xp: u.xp, streak: u.streak, streakLast: u.streak_last, invited: q.invited.get(u.id).n, users: u.is_owner ? q.count.get().n : undefined });
   const takeGifts = () => { const g = q.gifts.all(me.id); if (g.length) q.delGifts.run(me.id); return g.map((x) => ({ xp: x.xp, text: x.text })); };
 
   if (p === '/api/me' && req.method === 'GET') {
@@ -294,6 +298,13 @@ async function api(req, res, url) {
     if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
+  }
+  if (p === '/api/morning/invoice' && req.method === 'POST') {
+    if (me.morning || me.is_owner) return send(res, 200, { me: pub(me) });
+    if (!BOT_TOKEN) { if (!DEV) return send(res, 503, { error: 'no_bot_token' }); grantMorning(me.id, 'dev-' + Date.now(), 0); return send(res, 200, { me: pub(q.user.get(me.id)) }); }
+    const j = await tgApi('createInvoiceLink', { title: 'Утренняя зарядка', description: 'Пятиминутная зарядка на всё тело с подсчётом повторений камерой. Открывается навсегда.', payload: 'mrn:' + me.id + ':1:' + Date.now(), currency: 'XTR', prices: [{ label: 'Утренняя зарядка', amount: MRN }] });
+    if (!j || !j.ok) return send(res, 502, { error: 'invoice' });
+    return send(res, 200, { link: j.result });
   }
   if (p === '/api/freeze' && req.method === 'GET') return send(res, 200, { prices: FRZ, max: FRZ_MAX, have: me.freezes || 0, pay: !!BOT_TOKEN || DEV });
   if (p === '/api/freeze/invoice' && req.method === 'POST') {
