@@ -1120,7 +1120,7 @@ function beginSet() {
   run.c = newCounter(auto ? ex.det : null); run.setXp = 0; run.counting = false; run.hit = false; run.manualHold = false; run.lastAct = 0; run.shown = 0; run.auto = auto; run.camHeld = null;
   $('#camTitle').textContent = ex.name; $('#camSub').textContent = 'Подход ' + run.s + ' из ' + it.sets + (run.items.length > 1 ? ' · упр. ' + (run.i + 1) + '/' + run.items.length : '');
   $('#camTarget').textContent = '/ ' + it.n + unit(it.ex); $('#camN').textContent = '0'; $('#camN').classList.remove('hit'); $('#camCombo').textContent = ''; $('#camXp').textContent = '+0 XP'; $('#camGauge').style.width = '0%'; setHint('');
-  const plus = $('#camPlus'); plus.textContent = ex.hold ? (auto ? 'Таймер вручную' : 'Старт таймера') : '+1 вручную'; plus.hidden = false;
+  const plus = $('#camPlus'); plus.textContent = ex.hold ? 'Старт таймера' : '+1'; plus.hidden = auto; // камера считает сама — ручного ввода нет; кнопка остаётся только там, где камера считать не может
   let n = 7;
   const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (ex.det && camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
   showPanel('<canvas class="warp" data-warp="1" aria-hidden="true"></canvas><span class="warp-code" aria-hidden="true">' + (it.ex.slice(0, 2) + run.s + String(it.n).padStart(2, '0')).toUpperCase() + '<br>' + ('K' + (run.i + 1) + 'Z' + run.items.length).toUpperCase() + '</span><span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="row" style="gap:18px">' + demoTag(it.ex, 150) + '<div class="huge" id="cdN">' + n + '</div></div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
@@ -1243,7 +1243,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'skip-prep') { if (run && run.skipPrep) run.skipPrep(); }
   else if (a === 'cam-done') finishSet();
   else if (a === 'cam-plus') {
-    if (!run || !run.counting) return; const ex = EX[cur().ex];
+    if (!run || !run.counting || run.auto) return; const ex = EX[cur().ex];
     if (ex.hold) { if (run.camHeld == null) run.camHeld = run.c.held; run.manualHold = !run.manualHold; run.c.det = null; b.textContent = run.manualHold ? 'Пауза' : 'Старт таймера'; setHint(run.manualHold ? '' : 'Таймер на паузе'); }
     else { const c = run.c, now = performance.now(); c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; c.man = (c.man || 0) + 1; onRep(); if (online && c.man === 1) setTimeout(() => setHint('Ручные нажатия не идут в рейтинг'), 60); }
   }
@@ -1335,4 +1335,4 @@ boot(); startDemos();
   document.querySelectorAll('#bgfx .col').forEach((el) => { const half = Array.from({ length: 26 }, line).join('   '); el.textContent = half + '   ' + half; });
 })();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
-window.__kuznya = { drawSkin3, S3, drawSkin, grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
+window.__kuznya = { startRun, drawSkin3, S3, drawSkin, grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
