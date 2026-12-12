@@ -11,10 +11,9 @@ const KEY = 'kuznya.v1.' + UID;
 let ME = null, online = false, BOT = '';
 try { ME = JSON.parse(localStorage.getItem(KEY + '.me') || 'null'); } catch (e) {}
 const isOwner = () => !!(ME && ME.owner);
+const authHead = () => { const h = {}; if (tg && tg.initData) h['x-init-data'] = tg.initData; if (DEVU) { h['x-dev-user'] = encodeURIComponent(DEVU); const rf = new URLSearchParams(location.search).get('ref'); if (rf) h['x-dev-ref'] = rf; } return h; };
 async function api(path, opt = {}) {
-  const h = { 'content-type': 'application/json' };
-  if (tg && tg.initData) h['x-init-data'] = tg.initData;
-  if (DEVU) { h['x-dev-user'] = encodeURIComponent(DEVU); const rf = new URLSearchParams(location.search).get('ref'); if (rf) h['x-dev-ref'] = rf; }
+  const h = Object.assign({ 'content-type': 'application/json' }, authHead());
   const r = await fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
   if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
   return r.json();
@@ -447,6 +446,32 @@ function viewPlan() {
 }
 let heroTab = 'all';
 // Каркасная фигура: сетка по контуру тела, мышечные зоны темнеют по мере прокачки
+// Фоновая музыка владельца: свои файлы загружаются на сервер и играют по кругу
+const MUS = { tracks: null, loading: false, i: 0, audio: null, url: null, busy: '', err: '' };
+function musLoad() { if (MUS.loading || !isOwner()) return; MUS.loading = true; api('/api/music').then((r) => { MUS.tracks = r.tracks || []; }).catch(() => { MUS.tracks = []; }).then(() => { MUS.loading = false; render(); if (S.set.music) musArm(); }); }
+async function musPlay(step) {
+  if (!S.set.music || !MUS.tracks || !MUS.tracks.length) return;
+  if (!MUS.audio) { MUS.audio = new Audio(); MUS.audio.volume = .5; MUS.audio.addEventListener('ended', () => musPlay(1)); }
+  MUS.i = (MUS.i + (step || 0) + MUS.tracks.length) % MUS.tracks.length;
+  try { const r = await fetch('/api/music/' + encodeURIComponent(MUS.tracks[MUS.i]), { headers: authHead() }); if (!r.ok) throw new Error('http'); const b = await r.blob(); if (MUS.url) URL.revokeObjectURL(MUS.url); MUS.url = URL.createObjectURL(b); MUS.audio.src = MUS.url; if (S.set.music) await MUS.audio.play(); MUS.err = ''; } catch (e) { MUS.err = 'Не удалось включить музыку. Нажми переключатель ещё раз.'; }
+  render();
+}
+function musStop() { if (MUS.audio) MUS.audio.pause(); }
+// браузер разрешает звук только после касания экрана
+function musArm() { if (MUS.armed) return; MUS.armed = true; const go = () => { document.removeEventListener('pointerdown', go); MUS.armed = false; if (S.set.music && (!MUS.audio || MUS.audio.paused)) musPlay(0); }; document.addEventListener('pointerdown', go); }
+async function musUpload(files) {
+  for (const f of files) { MUS.busy = 'Загружаю: ' + f.name; render(); try { const r = await fetch('/api/music?name=' + encodeURIComponent(f.name), { method: 'POST', headers: authHead(), body: f }); if (!r.ok) throw new Error(r.status === 413 ? 'Файл больше 25 МБ' : 'Подходят только файлы mp3 и m4a, не больше 20 штук'); MUS.tracks = (await r.json()).tracks; MUS.err = ''; } catch (e) { MUS.err = f.name + ': ' + (e.message === 'Failed to fetch' ? 'нет связи' : e.message); } }
+  MUS.busy = ''; render(); if (S.set.music && (!MUS.audio || MUS.audio.paused)) musPlay(0);
+}
+function musicRows() {
+  if (!isOwner()) return '';
+  if (MUS.tracks === null) { musLoad(); return ''; }
+  const cur = MUS.audio && !MUS.audio.paused ? MUS.tracks[MUS.i] : '';
+  return '<div class="toggle"><span>Музыка на фоне (только у тебя)</span><button class="sw" data-a="tg-music" aria-pressed="' + !!S.set.music + '" aria-label="Музыка"></button></div>' +
+    '<div class="mus">' + (MUS.tracks.length ? MUS.tracks.map((t, i) => '<div class="mus-t' + (t === cur ? ' on' : '') + '"><span>' + (t === cur ? '▶ ' : '') + esc(t.replace(/\.(mp3|m4a)$/i, '')) + '</span><button class="link" data-a="mus-del" data-i="' + i + '" aria-label="Удалить трек">убрать</button></div>').join('') : '<p class="small muted" style="margin:0">Треков пока нет. Добавь свои файлы mp3 или m4a.</p>') +
+    '<div class="row" style="gap:12px;margin-top:8px"><label class="link" for="mus-file">Добавить треки</label>' + (cur ? '<button class="link" data-a="mus-next">Следующий</button>' : '') + '<input id="mus-file" type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4" multiple hidden></div>' +
+    (MUS.busy ? '<p class="small muted" style="margin:6px 0 0">' + esc(MUS.busy) + '</p>' : '') + (MUS.err ? '<p class="err" style="margin:6px 0 0">' + esc(MUS.err) + '</p>' : '') + '</div>';
+}
 function bodyFx() {
   // тело из сетки: чем прокачаннее зона, тем плотнее и ярче её линии
   const lv = (g) => { if (!g) return .25; const li = lvlInfo(S.groups[g] || 0, 20); return Math.min(1, ((li.L - 1) + li.pct / 100) / 8); };
@@ -494,7 +519,7 @@ function viewHero() {
     partsTray() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Синий фильтр на камере</span><button class="sw" data-a="tg-fx" aria-pressed="' + (S.set.fx !== false) + '" aria-label="Фильтр камеры"></button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Синий фильтр на камере</span><button class="sw" data-a="tg-fx" aria-pressed="' + (S.set.fx !== false) + '" aria-label="Фильтр камеры"></button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '<div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
@@ -825,6 +850,9 @@ document.addEventListener('click', (e) => {
   else if (a === 'body-sex') { S.set.body = b.dataset.v; save(); render(); }
   else if (a === 'tg-fx') { S.set.fx = S.set.fx === false; save(); render(); }
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
+  else if (a === 'tg-music') { S.set.music = !S.set.music; save(); if (S.set.music) musPlay(0); else { musStop(); render(); } }
+  else if (a === 'mus-next') musPlay(1);
+  else if (a === 'mus-del') { const t = MUS.tracks[+b.dataset.i]; if (t && confirm('Убрать трек «' + t + '»?')) api('/api/music/' + encodeURIComponent(t), { method: 'DELETE' }).then((r) => { const was = MUS.audio && !MUS.audio.paused && MUS.tracks[MUS.i] === t; MUS.tracks = r.tracks; MUS.i = 0; if (was) { musStop(); musPlay(0); } render(); }).catch(() => { MUS.err = 'Не удалось убрать трек'; render(); }); }
   else if (a === 'tg-sound') { S.set.sound = !S.set.sound; save(); render(); }
   else if (a === 'edit') { F = null; $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); window.scrollTo(0, 0); }
   else if (a === 'cancel-edit') { F = null; render(); }
@@ -837,7 +865,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'share-run') { if (lastRun) share('Только что в Кузне: ' + (lastRun.reps ? lastRun.reps + ' повторений, ' : '') + '+' + fmtN(lastRun.xp) + ' XP за ' + lastRun.mins + ' мин (' + lastRun.title + '). Ударный режим: ' + S.streak.n + ' дн. Догоняй.'); }
   else if (a === 'reset') { if (b.dataset.sure) { S = blank(); outbox = []; outSave(); save(); if (online) api('/api/reset', { method: 'POST' }).catch(() => {}); F = null; RB.data = null; render(); } else { b.dataset.sure = 1; b.textContent = 'Точно? Нажми ещё раз'; } }
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'rb-ex') { RB.ex = e.target.value; if (RB.ex === 'streak') RB.period = 'week'; else if (RB.ex !== 'xp' && RB.period === 'all') RB.period = 'month'; RB.data = null; render(); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'mus-file') { const fl = Array.from(e.target.files || []); if (fl.length) musUpload(fl); return; } if (e.target.id === 'rb-ex') { RB.ex = e.target.value; if (RB.ex === 'streak') RB.period = 'week'; else if (RB.ex !== 'xp' && RB.period === 'all') RB.period = 'month'; RB.data = null; render(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && run && run.counting && run.manualHold) run.manualHold = false; });
 
 /* ================= Запуск ================= */
@@ -856,6 +884,7 @@ async function boot() {
     takeGifts(r.gifts); flush();
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
+  if (isOwner() && !ME.solo && S.set.music && MUS.tracks === null) musLoad();
 }
 boot(); startDemos();
 (() => { // столбцы «данных» на фоне: случайные служебные строки, смысла не несут

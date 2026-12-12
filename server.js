@@ -157,6 +157,29 @@ async function api(req, res, url) {
     const league = DAY_RE.test(from || '') && DAY_RE.test(to || '') ? board(me, 'xp', from, to).me : null; // место в прошлой неделе
     return send(res, 200, { me: pub(me), state, league, bot: BOT_NAME, gifts: takeGifts() });
   }
+  // Музыка владельца: файлы лежат в папке данных, а не в коде; слушать и менять может только владелец
+  if (p === '/api/music' || p.startsWith('/api/music/')) {
+    if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
+    const dir = path.join(DATA_DIR, 'music'); fs.mkdirSync(dir, { recursive: true });
+    const AUD = /\.(mp3|m4a)$/i, list = () => fs.readdirSync(dir).filter((f) => AUD.test(f)).sort();
+    const safe = (n) => String(n || '').normalize('NFC').replace(/[^\p{L}\p{N} ._()-]/gu, '_').replace(/^[. ]+/, '').slice(0, 80);
+    if (p === '/api/music' && req.method === 'GET') return send(res, 200, { tracks: list() });
+    if (p === '/api/music' && req.method === 'POST') {
+      const name = safe(url.searchParams.get('name')), cur = list();
+      if (!AUD.test(name)) return send(res, 400, { error: 'bad_type' });
+      if (cur.length >= 20 && !cur.includes(name)) return send(res, 400, { error: 'too_many' });
+      const buf = await new Promise((ok, bad) => { let n = 0; const ch = []; req.on('data', (c) => { n += c.length; if (n > 25e6) { bad(new Error('big')); req.destroy(); } else ch.push(c); }); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', bad); });
+      if (buf.length < 1000) return send(res, 400, { error: 'empty' });
+      fs.writeFileSync(path.join(dir, name), buf);
+      return send(res, 200, { tracks: list() });
+    }
+    let f = ''; try { f = safe(decodeURIComponent(p.slice('/api/music/'.length))); } catch {}
+    if (!f || !list().includes(f)) return send(res, 404, { error: 'not_found' });
+    const file = path.join(dir, f);
+    if (req.method === 'DELETE') { fs.unlinkSync(file); return send(res, 200, { tracks: list() }); }
+    if (req.method === 'GET') { res.writeHead(200, { 'content-type': /\.m4a$/i.test(f) ? 'audio/mp4' : 'audio/mpeg', 'content-length': fs.statSync(file).size, 'cache-control': 'private, max-age=86400' }); fs.createReadStream(file).pipe(res); return; }
+    return send(res, 405, { error: 'method' });
+  }
   if (p === '/api/state' && req.method === 'PUT') {
     const b = await body(req, 200000);
     if (!b.state || typeof b.state !== 'object') return send(res, 400, { error: 'state' });

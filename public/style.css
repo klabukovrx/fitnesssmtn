@@ -773,3 +773,9 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .bootfx .fr-head{background:rgba(23,63,150,.6);border-color:#EAF2FF}
 .bootfx .frames,.bootfx .fr-cap{color:#EAF2FF}
 .boot-logo{border:1px solid #EAF2FF}
+
+/* Фоновая музыка владельца */
+.mus{padding:4px 0 10px;border-top:1px solid var(--line)}
+.mus-t{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:5px 0;font-size:13px}
+.mus-t span{overflow-wrap:anywhere}
+.mus-t.on span{color:var(--fire)}
