@@ -313,6 +313,14 @@ function viewToday() {
       '<p class="t-desc">' + esc(q.text) + '. Сделано: ' + Math.min(q.have, q.need) + ' из ' + q.need + '.</p>' + bar(q.have / q.need * 100, 'thin') + '</div>'; }).join('') +
     '<div class="branches"><div class="card branch out"><h3>Внешние мышцы</h3><div class="lv">' + io.L + '</div><div class="small muted" style="margin-bottom:6px">то, что видно в зеркале</div>' + bar(io.pct) + '</div><div class="card branch in"><h3>Внутренние мышцы</h3><div class="lv">' + ii.L + '</div><div class="small muted" style="margin-bottom:6px">кор, осанка, суставы</div>' + bar(ii.pct, 'inner') + '</div></div>';
 }
+// Эмблема серии: голубой «экранчик», расходящиеся дуги, приводочные метки и стрелка — доля пути до ближайшей награды
+function emblem(p) {
+  const a = (-130 + clamp(p, 0, 1) * 260) * Math.PI / 180, hx = (50 + Math.sin(a) * 9).toFixed(1), hy = (33 - Math.cos(a) * 9).toFixed(1);
+  const arcs = [18, 25, 32, 39].map((r, i) => '<path d="M' + (50 - r) + ' ' + (33 - r * .55) + 'A' + r + ' ' + r + ' 0 0 0 ' + (50 - r) + ' ' + (33 + r * .55) + '" stroke-width="' + (4.5 - i * .6) + '"/><path d="M' + (50 + r) + ' ' + (33 - r * .55) + 'A' + r + ' ' + r + ' 0 0 1 ' + (50 + r) + ' ' + (33 + r * .55) + '" stroke-width="' + (4.5 - i * .6) + '"/>').join('');
+  return '<svg class="emb" viewBox="0 0 100 66" aria-hidden="true"><defs><pattern id="embdots" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#8FB5BD" opacity=".5"/></pattern></defs><rect width="100" height="66" fill="#BFE4EA"/><rect width="100" height="66" fill="url(#embdots)"/>' +
+    '<g stroke="#3B3F4A" fill="none"><path d="M0 16H9M91 16H100M0 50H9M91 50H100" stroke-width="2.6"/><path d="M9 8V58M91 8V58M50 5V10M50 56V61M4 33H96" stroke-width=".5"/>' + arcs + '<circle cx="50" cy="33" r="12" stroke-width="2.2" fill="#BFE4EA"/><path d="M50 33L' + hx + ' ' + hy + '" stroke-width="2"/></g>' +
+    '<g fill="#3B3F4A"><rect x="9" y="12" width="4" height="4"/><rect x="87" y="12" width="4" height="4"/><rect x="9" y="50" width="4" height="4"/><rect x="87" y="50" width="4" height="4"/><circle cx="50" cy="33" r="1.8"/>' + [0, 90, 180, 270].map((d) => '<rect x="49.5" y="22.5" width="1" height="2.4" transform="rotate(' + d + ' 50 33)"/>').join('') + '</g></svg>';
+}
 function streakCard() {
   const m = mondayOf(), ti = wdIdx(), k = dayKey(), alive = S.streak.last === k || S.streak.last === dayKey(Date.now() - 864e5), n = alive ? S.streak.n : 0, doneToday = S.streak.last === k;
   const next = Object.keys(MILE).map(Number).find((x) => x > n);
@@ -324,7 +332,7 @@ function streakCard() {
     stage(doneToday ? 'done plain' : 'now', doneToday ? 'Принято //<br>Закрыто _' : 'Ошибка 1218 //<br>Ожидание _', 'День: ' + num, doneToday ? 'Засчитан<br>Счёт: ' + fmtN(td ? Math.round(td.xp) : 0) : 'Выполнение', doneToday ? '<svg class="stg-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l6 6L21 5" fill="none" stroke="#DDF5EE" stroke-width="3.2"/></svg>' : '') +
     stage('lock', 'Ошибка 1218 //<br>Ожидание _', 'День: ' + (num + 1), 'Закрыт') +
     (next ? stage('lock prize', '', 'День ' + next, 'Награда<br>+' + MILE[next] + ' XP', ic('star', 40)) : '');
-  return '<div class="exped"><div class="ex-head"><div class="ex-badge"><span>' + ic('flame', 34) + '</span><b>Серия: ' + n + '</b></div><div><h2 class="ex-title">' + (n ? 'Экспедиция продолжается' : 'Экспедиция не начата') + '</h2>' +
+  return '<div class="exped"><div class="ex-head"><div class="ex-badge">' + emblem(next ? n / next : 1) + '<b>Серия: ' + n + '</b></div><div><h2 class="ex-title">' + (n ? 'Экспедиция продолжается' : 'Экспедиция не начата') + '</h2>' +
     '<ul class="ex-list"><li>Один подход в день сохраняет серию.</li><li>Бонус к опыту сейчас: +' + (alive ? streakPct() : 0) + '%.</li><li>' + (doneToday ? 'Сегодня засчитано, жду завтра.' : n ? 'Сегодня ещё не отмечено: до полуночи, иначе серия сгорит.' : 'Начни сегодня — первый день уже считается.') + '</li></ul></div></div>' +
     '<div class="stgs">' + cards + '</div><div class="sdays">' + days + '</div>' +
     '<div class="ex-acts"><button class="ex-btn go" data-a="start-day"><i>▶</i>' + (doneToday ? 'Ещё один заход' : 'Продолжить экспедицию') + '</button><button class="ex-btn" data-a="share-hero"><i>↗</i>Поделиться серией</button></div></div>';

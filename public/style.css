@@ -590,3 +590,6 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .ex-btn{display:flex;align-items:center;gap:8px;min-height:58px;padding:8px 10px;background:#E9E6EC;color:#232429;border:0;text-align:left;font-size:13px;line-height:1.2;text-transform:uppercase;letter-spacing:.04em;font-weight:500}
 .ex-btn.go{background:#D2F01E}
 .ex-btn i{flex:none;width:22px;height:22px;display:grid;place-items:center;font-style:normal;font-size:11px;border:1.5px solid #232429;border-radius:4px!important}
+
+.emb{display:block;width:100%;height:auto}
+.ex-badge b{padding:8px 2px;font-size:12.5px;font-weight:800}
