@@ -285,7 +285,7 @@ function duelApi(me, req, res, p, b) {
     const kind = String(b.kind || ''), ex = kind === 'round' ? String(b.ex || '') : '';
     if (!DUEL[kind] || (kind === 'round' && !DUEL_EX[ex])) return send(res, 400, { error: 'params' });
     const tok = invToken(me.id, kind, ex), link = BOT_NAME ? 'https://t.me/' + BOT_NAME + '?startapp=' + tok : '';
-    const text = 'Го на дуэль! ' + me.name + ' зовёт: ' + (kind === 'round' ? (DUEL_EX[ex] || ex).toLowerCase() + ', кто больше за ' + (ex === 'plank' ? 'две минуты' : 'минуту') : 'кто наберёт больше очков за ' + ({ day: 'сутки', d3: 'три дня', week: 'неделю' }[kind] || DUEL[kind].name)) + '. Принимаешь?';
+    const text = 'Вызов на дуэль! ' + me.name + ' зовёт: ' + (kind === 'round' ? (DUEL_EX[ex] || ex).toLowerCase() + ', кто больше за ' + (ex === 'plank' ? 'две минуты' : 'минуту') : 'кто наберёт больше очков за ' + ({ day: 'сутки', d3: 'три дня', week: 'неделю' }[kind] || DUEL[kind].name)) + '. Принимаешь?';
     q.act.run(me.id, now, 'duel', 'invite');
     if (!BOT_TOKEN || !link || !APP_URL) return send(res, 200, { ok: true, tok, link, text, prepared: null });
     return tgApi('savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
