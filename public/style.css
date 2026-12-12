@@ -790,3 +790,10 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 @media (prefers-reduced-motion:reduce){.fth{display:none}}
 .char .ch-sex button[aria-pressed=true],.char .chtab.on{background:#C89A52;color:#120C06}
 .char .ch-sex button,.char .chtab{background:#2A2118;color:#D9C7A3}
+/* Кибер-ренессанс, проба на всё приложение: чёрное с золотом, луч света слева сверху, тень справа снизу */
+html,body{background:#070504}
+#bgfx{background:radial-gradient(120% 80% at 50% 45%,#141033 0%,#0A0820 55%,#000 100%)}
+#bgfx .blob{opacity:.25}
+#bgfx,#app,#tabs,#toasts,#sheet{filter:sepia(1) saturate(1.5) hue-rotate(-8deg) contrast(1.3) brightness(.86)}
+body::after{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;background:radial-gradient(100% 60% at 0% 0%,rgba(255,196,110,.24),rgba(255,196,110,.05) 55%,transparent 75%),linear-gradient(125deg,transparent 30%,rgba(0,0,0,.72) 100%)}
+#tabs button{color:#0A0703;text-shadow:none}
