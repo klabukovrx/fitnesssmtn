@@ -143,13 +143,29 @@ function drawDunes(cv, t) {
     if (p[3] > .988) { px[o] = 255; px[o + 1] = 120; px[o + 2] = 60; } else { px[o] = c; px[o + 1] = c; px[o + 2] = c + 6; } }
   g.putImageData(img, 0, 0);
 }
+// Слоистый рельеф из изолиний: шапка рейтинга
+function drawStrata(cv, t) {
+  const W = 168, H = 72; if (cv.width !== W) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'), s = t / 1000, img = g.createImageData(W, H), px = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x * .022 + s * .02, v = y * .034;
+    const wx = u + Math.sin(v * 1.9 + s * .08) * .55 + Math.sin(u * .7 + v * 2.6) * .3, wy = v + Math.sin(u * 1.5 - s * .05) * .45;
+    const h = Math.sin(wx * 1.3) * Math.cos(wy * 1.6) + .45 * Math.sin(wx * 2.1 + wy * 1.7);
+    const f = h * 6 - Math.floor(h * 6), line = f < .3 ? 1 - f / .3 : 0;
+    const lit = .5 + .5 * Math.sin(wx * 1.6 + wy * .7 + 1), dark = Math.max(0, Math.sin(u * .9 + v * 1.1 + 2));
+    let c = (18 + 30 * lit + 150 * line * (.35 + .65 * lit)) * (1 - .45 * dark);
+    if (((x ^ y) & 1) && c < 50) c *= .8;
+    const o = (y * W + x) * 4; px[o] = c; px[o + 1] = c; px[o + 2] = c + 5; px[o + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  g.fillStyle = '#F2F2EE'; [[38, 24], [36, 40]].forEach((m, i) => { if (Math.floor(s * 1.5 + i) % 4) { g.fillRect(m[0], m[1], 1, 5); g.fillRect(m[0] + (i ? 0 : -2), m[1] + (i ? 0 : 0), 3, 1); } });
+}
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
 let started = false;
 export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';

@@ -351,7 +351,7 @@ async function loadBoard() {
   RB.loading = false; if (tab === 'rank' && !run) render();
 }
 function viewRank() {
-  const head = '<h2 style="font-size:28px">Рейтинг</h2>';
+  const head = '<div class="cine" aria-hidden="true"><div class="cine-top"><span>S993</span><span>G963</span></div><canvas data-strata="1"></canvas><div class="cine-bot"><span>I465</span><span>X603</span></div><p>[Сканирование...]<br>Соперники . . . найдены<br>Сила сигнала . . . 100%</p></div><h2 style="font-size:28px">Рейтинг</h2>';
   if (!online) return head + '<div class="card"><p style="margin:0">' + (ME && ME.solo ? 'Сервер запущен без токена бота, поэтому профили и рейтинг выключены. Задай переменную BOT_TOKEN.' : 'Рейтинг работает только внутри Telegram и при наличии связи. Твои результаты сохранены и уйдут в зачёт при следующем входе.') + '</p></div>';
   const streak = RB.ex === 'streak', per = [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц']].concat(RB.ex === 'xp' ? [['all', 'Всё время']] : []);
   const d = RB.data, unitOf = streak ? ' дн.' : RB.ex === 'xp' ? ' очк.' : '';
