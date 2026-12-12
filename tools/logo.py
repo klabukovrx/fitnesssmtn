@@ -1,46 +1,59 @@
-import numpy as np, sys
-from PIL import Image
-def render(N=1024, SS=2, pad=1.0, bg=True):
-    n=N*SS
-    ys,xs=np.mgrid[0:n,0:n].astype(np.float64)
-    x=(xs/n*2-1)*1.12*pad; y=(ys/n*2-1)*1.12*pad
-    # жидкая деформация
-    wx=x+.022*np.sin(3.1*y+.7)+.01*np.sin(7.3*x*y+1.9); wy=y+.022*np.sin(2.7*x+2.1)+.01*np.sin(6.1*x-4.2*y)
-    def ring(cx,cy,R,r,amp,ph):
-        dx=wx-cx; dy=wy-cy; th=np.arctan2(dy,dx); L=np.hypot(dx,dy)
-        rr=r*(1+amp*(.4*np.sin(2*th+ph)+.4*np.sin(5*th+2.3*ph)+.2*np.sin(7*th-ph)))
-        RR=R*(1+.022*np.sin(2*th+ph*1.7)+.012*np.sin(4*th-ph))
-        d=np.abs(L-RR); return np.sqrt(np.maximum(0,rr*rr-d*d))
-    h1=ring(0,.24,.46,.2,.13,1.0)        # тело гири
-    h2=ring(0,-.5,.27,.105,.14,2.4)     # ручка
-    k=22.0; h=np.log(np.exp(k*h1)+np.exp(k*h2))/k - np.log(2)/k
-    h=np.where((h1<=0)&(h2<=0),0,h)
-    # сглаживание высоты для мягких бликов
-    def blur(v,rad):
-        kx=np.arange(-3*rad,3*rad+1); kk=np.exp(-kx*kx/(2.0*rad*rad)); kk/=kk.sum()
-        v=np.apply_along_axis(lambda m:np.convolve(m,kk,'same'),0,v); return np.apply_along_axis(lambda m:np.convolve(m,kk,'same'),1,v)
-    hf=blur(h,max(1,int(SS*2.5)))
-    gy,gx=np.gradient(hf, 2*1.12*pad/n)
-    nz=1/np.sqrt(1+gx*gx+gy*gy); nx=-gx*nz; ny=-gy*nz
-    rx=2*nz*nx; ry=2*nz*ny; rz=2*nz*nz-1
-    sm=lambda a,b,v: np.clip((v-a)/(b-a),0,1)**2*(3-2*np.clip((v-a)/(b-a),0,1))
-    band=lambda v,a,b,w=.07: sm(a,a+w,v)*(1-sm(b,b+w,v))
-    I=np.full_like(h,.015)
-    I+=1.15*band(-ry+.25*rx,.30,.80)                 # верхний софтбокс
-    I+=.9*band(rx*.85+ry*.25,.62,.80,.04)            # боковая полоса
-    I+=.55*band(-rx*.9+ry*.2,.70,.86,.04)            # левая полоса
-    I+=.45*band(ry,.55,.92)*sm(.0,.5,np.abs(rx)+.3)  # нижняя подсветка
-    a=np.arctan2(ry,rx)
-    I+=.45*np.clip(np.sin(9*a+3*rz),0,1)**14*(1-sm(.1,.7,rz))  # струи у краёв
-    I+=.35*(1-nz)**3
-    I*=.7+.3*sm(-.2,.6,rz*-1+.5)
-    I+=.22*sm(.75,.98,rz)*band(-ny*3+nx,.0,.5,.2)  # центр трубы темнее (отражает камеру)
-    mask=sm(0,.012,hf)
-    I=np.clip(I,0,1)**.85*mask
-    rgb=np.stack([I*.98,I*.99,I*1.0],-1)
-    if bg: out=(np.clip(rgb,0,1)*255).astype(np.uint8); im=Image.fromarray(out,'RGB')
-    else:
-        al=(mask*255).astype(np.uint8); out=(np.clip(rgb,0,1)*255).astype(np.uint8); im=Image.fromarray(np.dstack([out,al]),'RGBA')
+import numpy as np, math
+from PIL import Image, ImageDraw, ImageFont
+def render(N=1024, SS=3, full=True, bg=(8,8,10,255)):
+    n=N*SS; im=Image.new('RGBA',(n,n),bg); d=ImageDraw.Draw(im,'RGBA')
+    S=n*(.36 if full else .4); cx=n*(.5 if full else .51); cy=n*(.44 if full else .54)
+    sm=lambda a,b,v: (lambda t:t*t*(3-2*t))(min(1,max(0,(v-a)/(b-a))))
+    band=lambda v,a,b,w=.1: sm(a,a+w,v)*(1-sm(b,b+w,v))
+    def geo(th):
+        R=1*(1+.045*math.sin(2*th+.6)+.03*math.sin(3*th+2.1)+.018*math.sin(5*th+1.3))
+        r=.27*(1+.3*math.cos(th+2.35)+.12*math.sin(3*th+.8)+.07*math.sin(6*th+2))   # толще слева сверху, как на образце
+        ox=.07*math.cos(2.35); oy=-.07*math.sin(2.35)
+        return R*.74, r, ox, oy
+    def P(th,ph):
+        R,r,ox,oy=geo(th); tw=th+.55*math.cos(ph)*(.6+.4*math.sin(2*th))   # закрутка: линии текут по диагонали
+        Rt,rt,_,_=geo(tw)
+        rad=Rt+rt*math.cos(ph)*-1; z=rt*math.sin(ph)
+        x=rad*math.cos(tw)+ox; y=rad*math.sin(tw)+oy-.06*z
+        nx=-math.cos(ph)*math.cos(tw); ny=-math.cos(ph)*math.sin(tw); nz=math.sin(ph)
+        return x,y,nx,ny,nz
+    def shade(nx,ny,nz,th):
+        rx=2*nz*nx; ry=2*nz*ny; rz=2*nz*nz-1
+        I=.10+1.1*band(-ry+.3*rx,.25,.8)+.8*band(rx*.85+ry*.25,.6,.82,.05)+.5*band(-rx*.9+ry*.2,.68,.88,.05)+.4*band(ry,.55,.95)
+        I+=.5*(1-nz)**3
+        return min(1,I)
+    def seg(a,b,I,acc,wd):
+        if I<.03: return
+        col=(255,96,40) if acc else (240,241,252)
+        d.line([cx+a[0]*S,cy+a[1]*S,cx+b[0]*S,cy+b[1]*S],fill=col+(int(255*I),),width=wd)
+    NT=260 if full else 110; NP=30 if full else 16; wd=max(1,int(SS*N/1024*(1.3 if full else 4.2)))
+    accent=lambda th: 5.05<th%(2*math.pi)<5.42
+    for i in range(NT):                       # меридианы — поперёк трубы
+        th=2*math.pi*i/NT; prev=None
+        for j in range(NP+1):
+            ph=math.pi*j/NP; x,y,nx,ny,nz=P(th,ph)
+            if prev: seg(prev,(x,y),shade(nx,ny,nz,th),accent(th),wd)
+            prev=(x,y)
+    for j in range(1,NP,2):                   # параллели — вдоль трубы
+        ph=math.pi*j/NP; prev=None
+        for i in range(NT*2+1):
+            th=2*math.pi*i/(NT*2); x,y,nx,ny,nz=P(th,ph)
+            if prev: seg(prev,(x,y),shade(nx,ny,nz,th)*.8,False,wd)
+            prev=(x,y)
+    if full:
+        g=(138,142,154,255); u=n/1024
+        for fx in (.2,.8):
+            d.line([n*fx,n*.05,n*fx,n*.085],fill=g,width=int(2*u)); d.line([n*fx,n*.915,n*fx,n*.95],fill=g,width=int(2*u))
+        for k in range(7):
+            yy=n*(.14+k*.12); d.line([n*.035,yy,n*.06,yy],fill=g,width=int(2*u)); d.line([n*.94,yy,n*.965,yy],fill=g,width=int(2*u))
+        f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',int(15*u)); fb=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',int(58*u))
+        d.text((n*.208,n*.058),'S993',font=f,fill=g); d.text((n*.808,n*.058),'G963',font=f,fill=g); d.text((n*.208,n*.925),'I465',font=f,fill=g); d.text((n*.808,n*.925),'X603',font=f,fill=g)
+        d.text((n*.5,n*.875),'КУЗНЯ',font=fb,fill=(244,244,242,255),anchor='mm')
+        d.text((n*.5,n*.925),'[ КОЛЬЦО-01 · СВЯЗЬ УСТАНОВЛЕНА ]',font=f,fill=g,anchor='mm')
+        d.rectangle([n*.5-150*u,n*.842-2*u,n*.5-128*u,n*.842+20*u],fill=(255,96,40,255))
     return im.resize((N,N),Image.LANCZOS)
 if __name__=='__main__':
-    render(1024).save('logo-1024.png'); render(512,2,1.18).save('icon-512.png'); render(180,4,1.18).save('icon-180.png'); render(512,2,1.0,False).save('logo-alpha.png')
+    render(1024,3,True).convert('RGB').save('ring-1024.png')
+    render(512,4,False).convert('RGB').save('ring-icon-512.png')
+    render(180,8,False).convert('RGB').save('ring-icon-180.png')
+    render(512,4,False,(0,0,0,0)).save('ring-mark.png')
