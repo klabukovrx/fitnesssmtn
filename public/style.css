@@ -798,3 +798,9 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .fu-b{padding:0 0 12px 20px}
 .fu-a{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;font-size:12.5px;padding:3px 0}
 .fu-a span{font-family:var(--mono);color:var(--muted)}
+
+/* Переключатель вида камеры: фильтр / обычная камера / без картинки */
+.cam-view{position:absolute;z-index:3;right:12px;top:calc(64px + var(--safe-t));padding:7px 10px;background:rgba(8,7,44,.8);border:1px solid rgba(240,244,255,.7);color:#fff;font:600 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase}
+#cam.novid #vid{opacity:0}
+#cam.novid{background:radial-gradient(120% 80% at 50% 40%,#15128A 0%,#0B0A3C 70%,#05041C 100%)}
+.cam-hint{top:calc(104px + var(--safe-t))}

@@ -84,7 +84,7 @@ const EX = {
   row:     { name: 'Тяга гири в наклоне', kb: 1, xp: 3, g: { pull: .9, core: .1 }, view: 'боком, рабочая рука к камере', cue: 'Спина прямая, локоть идёт к карману', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'lo', pickMoving: 1 } },
   plank:   { name: 'Планка', hold: 1, xp: .5, g: { core: 1 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Таз подкручен, живот втянут, не провисай', det: { hold: 1, j: ['shoulder', 'hip', 'ankle'], min: 150, guard: 'horiz' } },
   sideplank:{ name: 'Боковая планка', hold: 1, xp: .5, g: { core: .6, stab: .4 }, cue: 'Половину времени на каждую сторону. Таз не опускай' },
-  vacuum:  { name: 'Вакуум живота', hold: 1, xp: .6, g: { core: 1 }, cue: 'Полный выдох, втяни пупок под рёбра и держи. Натощак' },
+  vacuum:  { name: 'Вакуум живота', hold: 1, xp: .6, g: { core: 1 }, view: 'перед собой, чтобы были видны плечи и корпус', cue: 'Полный выдох, втяни пупок под рёбра и держи. Натощак', det: { hold: 1, still: 1, j: ['shoulder', 'hip', 'knee'] } },
   deadbug: { name: 'Мёртвый жук', xp: 3, g: { core: .7, stab: .3 }, cue: 'Поясница прижата к полу. Медленно: рука и противоположная нога' },
   birddog: { name: 'Птица-собака', xp: 3, g: { stab: .7, core: .3 }, cue: 'Рука и противоположная нога. Таз не качается' },
   tgu:     { name: 'Турецкий подъём', kb: 1, xp: 12, g: { stab: .5, push: .3, core: .2 }, cue: 'Смотри на гирю. Медленно, по фазам. Начни с лёгкой гири' },
@@ -546,7 +546,7 @@ function viewHero() {
     partsTray() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Синий фильтр на камере</span><button class="sw" data-a="tg-fx" aria-pressed="' + (S.set.fx !== false) + '" aria-label="Фильтр камеры"></button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '<div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '<div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
@@ -609,6 +609,16 @@ function newCounter(det) { return { det, n: 0, phase: null, ema: null, ext: null
 // Один кадр. lm: 33 точки позы. Возвращает {rep, gauge, hint, ok, pts}.
 function step(c, lm, W, H, now) {
   const d = c.det, out = { rep: false, gauge: 0, hint: '', ok: false, pts: [] };
+  if (d.still) { // вакуум: втянутый живот камера не различает, поэтому время идёт, пока человек в кадре и стоит неподвижно
+    const a = lm[11], b = lm[12], v = Math.min(a.visibility == null ? 1 : a.visibility, b.visibility == null ? 1 : b.visibility);
+    if (v < .5) { if (!c.lostT) c.lostT = now; if (now - c.lostT > 800) out.hint = 'Не вижу плечи. Встань в кадр'; c.px = null; c.lastT = 0; return out; }
+    c.lostT = 0; out.pts = [a, b]; out.ok = true;
+    const mx = (a.x + b.x) / 2 * W, my = (a.y + b.y) / 2 * H, wd = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H) || 1, dt = c.lastT ? Math.max(.02, (now - c.lastT) / 1000) : 0;
+    if (c.px != null && dt) c.mv = (c.mv || 0) * .7 + Math.hypot(mx - c.px, my - c.py) / wd / dt * .3; // скорость в ширинах плеч за секунду
+    c.px = mx; c.py = my;
+    const good = (c.mv || 0) < .45;
+    if (good && dt) c.held += Math.min(.25, dt); c.lastT = now; out.gauge = clamp(1 - (c.mv || 0) / .9, 0, 1); if (!good) out.hint = 'Замри и держи живот втянутым'; out.holding = good; return out;
+  }
   const side = (s) => { const p = d.j.map((k) => lm[J[k] + s]); const vis = Math.min.apply(null, p.map((q) => (q.visibility == null ? 1 : q.visibility))); return { p, vis, a: angle(p[0], p[1], p[2], W, H), s }; };
   const L = side(0), Rr = side(1);
   let use;
@@ -668,11 +678,14 @@ function loadPose() {
   poseLoading.catch(() => { poseLoading = null; });
   return poseLoading;
 }
+// Вид камеры: с фильтром, чистая картинка или без картинки (счёт при этом продолжается)
+const camMode = () => (S.set.vid === false ? 'off' : S.set.fx === false ? 'raw' : 'fx');
+function camView() { const m = camMode(); camEl.classList.toggle('fx', m === 'fx'); camEl.classList.toggle('novid', m === 'off'); const b = $('#camView'); if (b) b.textContent = 'Вид: ' + { fx: 'фильтр', raw: 'камера', off: 'без картинки' }[m]; }
 async function camStart() {
   camStop();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
   stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-  vid.srcObject = stream; camEl.classList.toggle('mirror', facing === 'user'); camEl.classList.toggle('fx', S.set.fx !== false);
+  vid.srcObject = stream; camEl.classList.toggle('mirror', facing === 'user'); camView();
   await Promise.race([vid.play().catch(() => {}), sleep(2500)]);
 }
 function camStop() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } vid.srcObject = null; }
@@ -875,9 +888,10 @@ document.addEventListener('click', (e) => {
   else if (a === 'more-rest') run.restAdd(20);
   else if (a === 'cam-exit') { if (!run) return; clearInterval(run.cd); if (run.counting) commitSet(); finishRun(false); }
   else if (a === 'cam-close') closeCam();
+  else if (a === 'cam-view') { const m = camMode(); S.set.fx = m === 'off'; S.set.vid = m !== 'raw'; save(); camView(); }
   else if (a === 'cam-flip') { facing = facing === 'user' ? 'environment' : 'user'; camStart().catch(() => { setHint('Вторая камера недоступна', true); }); }
   else if (a === 'body-sex') { S.set.body = b.dataset.v; save(); render(); }
-  else if (a === 'tg-fx') { S.set.fx = S.set.fx === false; save(); render(); }
+  else if (a === 'tg-fx') { const m = camMode(); S.set.fx = m === 'off'; S.set.vid = m !== 'raw'; save(); render(); }
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
   else if (a === 'tg-music') { S.set.music = !musOn(); save(); if (musOn()) musPlay(0); else { musStop(); render(); } }
   else if (a === 'mus-next') musPlay(1);
