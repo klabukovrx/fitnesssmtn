@@ -159,13 +159,42 @@ function drawStrata(cv, t) {
   g.putImageData(img, 0, 0);
   g.fillStyle = '#F2F2EE'; [[38, 24], [36, 40]].forEach((m, i) => { if (Math.floor(s * 1.5 + i) % 4) { g.fillRect(m[0], m[1], 1, 5); g.fillRect(m[0] + (i ? 0 : -2), m[1] + (i ? 0 : 0), 3, 1); } });
 }
+// Сцена босса: серый зал, световая плита, идол-гиря с оранжевым ядром и кабелями
+function drawStage(cv, t) {
+  const W = 168, H = 56, fl = 46; if (cv.width !== W) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'), s = t / 1000, hp = Math.max(0, Math.min(1, +cv.dataset.hp || 0)), r = hash(cv.dataset.seed || 'boss');
+  const bg = g.createLinearGradient(0, 0, 0, fl); bg.addColorStop(0, '#4A4A4D'); bg.addColorStop(1, '#8E8E92'); g.fillStyle = bg; g.fillRect(0, 0, W, fl);
+  // световая плита и её сияние
+  const gl = g.createRadialGradient(84, 12, 4, 84, 12, 70); gl.addColorStop(0, 'rgba(255,255,255,.55)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.fillRect(0, 0, W, fl);
+  g.fillStyle = '#F4F4F2'; g.fillRect(40, 3, 100, 9); g.fillRect(104, 22, 36, 7); g.fillStyle = 'rgba(244,244,242,.5)'; g.beginPath(); g.moveTo(84, 12); g.lineTo(104, 22); g.lineTo(104, 29); g.lineTo(70, 12); g.fill();
+  // дымка
+  for (let i = 0; i < 40; i++) { const x = (r() * (W + 40) + s * (2 + r() * 3)) % (W + 40) - 20, y = 14 + r() * 30; g.fillStyle = r() > .5 ? 'rgba(210,210,214,.16)' : 'rgba(40,40,44,.14)'; g.fillRect(Math.floor(x), Math.floor(y), 8 + Math.floor(r() * 22), 1 + Math.floor(r() * 2)); }
+  // пол и подиум
+  g.fillStyle = '#C9C9CC'; g.fillRect(0, fl, W, 2); g.fillStyle = '#18181A'; g.fillRect(0, fl + 2, W, H - fl - 2);
+  // стопка блинов слева с двумя огнями
+  for (let i = 0; i < 5; i++) { const w = 34 - i * 4, c = 44 + i * 9; g.fillStyle = 'rgb(' + c + ',' + c + ',' + (c + 3) + ')'; g.fillRect(34 - w / 2, fl - 4 - i * 4, w, 4); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(34 - w / 2, fl - 1 - i * 4, w, 1); }
+  if (hp > 0 && Math.floor(s * 1.2) % 6) { g.fillStyle = '#FFFFFF'; g.fillRect(29, fl - 15, 2, 2); g.fillRect(37, fl - 15, 2, 2); }
+  // идол: гиря
+  const cx = 88, cy = 31, R = 14;
+  g.strokeStyle = '#1E1E20'; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy - R - 1, 6, Math.PI, 0); g.stroke();
+  g.fillStyle = '#232325'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.fillRect(cx - 9, fl - 3, 18, 3);
+  for (let i = 0; i < 90; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * (R - 1), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d; g.fillStyle = x < cx - 3 ? 'rgba(120,120,124,.5)' : 'rgba(0,0,0,.4)'; g.fillRect(Math.floor(x), Math.floor(y), 1, 1); }
+  // оранжевое ядро: сколько осталось сил у босса
+  const ch = 18, fill = Math.round(ch * hp), pulse = .8 + .2 * Math.sin(s * 3);
+  g.fillStyle = '#0C0C0D'; g.fillRect(cx - 4, cy - 9, 8, ch);
+  if (fill) { g.fillStyle = 'rgba(242,85,30,' + pulse + ')'; g.fillRect(cx - 4, cy - 9 + ch - fill, 8, fill); g.fillStyle = '#FFB08A'; g.fillRect(cx - 4, cy - 9 + ch - fill, 8, 1); g.fillStyle = '#3A1206'; g.fillRect(cx - 1, cy + 5, 2, 2); if (fill > 9) g.fillRect(cx - 1, cy - 2, 2, 2); }
+  g.fillStyle = '#E8E8E4'; [[-7, -11], [6, -11], [-7, 10], [6, 10]].forEach((m) => g.fillRect(cx + m[0], cy + m[1], 1, 1));
+  // кабели
+  g.strokeStyle = '#0E0E10'; g.lineWidth = 1.2; [[-12, 52, 70], [-10, 20, 56], [12, 124, 108], [10, 150, 122]].forEach((c) => { g.beginPath(); g.moveTo(cx + c[0], cy - 6); g.quadraticCurveTo(c[2], cy - 26, c[1], fl); g.stroke(); });
+  g.fillStyle = '#0E0E10'; g.fillRect(20, fl - 1, 132, 1);
+}
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
 let started = false;
 export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-stage]').forEach((cv) => { if (cv.offsetParent !== null) drawStage(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';
