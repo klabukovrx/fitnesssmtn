@@ -44,6 +44,9 @@ const INVITE_TEXT = 'Заходи в Кузню: камера сама счит�
 const inviteCard = () => (online ? '<div class="card"><span class="eyebrow">Друзья</span><p class="small" style="margin:6px 0 10px">Позови друга по своей ссылке. Когда он потренируется с камерой в два разных дня, ты получишь 200 XP, а он 100 XP.' + (ME && ME.invited ? ' Уже пришло по твоей ссылке: ' + ME.invited + '.' : '') + '</p><button class="btn fire block" data-a="invite">Пригласить друга</button></div>' : '');
 function setMe(m) { ME = m; try { localStorage.setItem(KEY + '.me', JSON.stringify(m)); } catch (e) {} }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Пиксельная фигурка (контурная и залитая) и «линия связи» для экранов ожидания.
+const pixMan = (filled) => { const r = [[3, 0, 3, 3], [2, 4, 5, 5], [0, 4, 1, 5], [8, 4, 1, 5], [2, 10, 2, 5], [5, 10, 2, 5]]; return '<svg viewBox="-1 -1 11 17" aria-hidden="true">' + r.map((q) => '<rect class="' + (filled ? 'pix' : 'pix-o') + '" x="' + (q[0] + (filled ? 0 : .5)) + '" y="' + (q[1] + (filled ? 0 : .5)) + '" width="' + (q[2] - (filled ? 0 : 1)) + '" height="' + (q[3] - (filled ? 0 : 1)) + '"/>').join('') + '</svg>'; };
+const linkFx = (l1, l2) => '<div class="link-fx">' + pixMan(false) + '<i class="wire"></i>' + pixMan(true) + '</div><div class="term">' + l1 + '<span class="dots3"></span>' + (l2 ? '<br>' + l2 : '') + '</div>';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pad = (n) => ('0' + n).slice(-2);
 const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
@@ -291,7 +294,7 @@ function viewRank() {
   return head + '<p class="muted small" style="margin:-6px 0 0">В рейтинг идут только повторения, которые посчитала камера. Очки начисляет сервер: за повтор, без надбавки за вес гири. Ручной счёт остаётся в личном прогрессе.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
     '<div class="field"><select id="rb-ex" aria-label="Что сравниваем">' + RB_EX.map((x) => '<option value="' + x[0] + '"' + (x[0] === RB.ex ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
-    '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? '<p class="muted">Загружаю…</p>' : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
+    '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? linkFx('Поиск соперников', '') : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
     (d && d.me ? '<div class="small muted" style="text-align:center">Твоё место: ' + d.me.rank + ' из ' + d.total + '</div>' : d && d.total ? '<div class="small muted" style="text-align:center">Тебя пока нет в этом списке.</div>' : '') +
     '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам рейтинга за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard() + adminCard();
 }
@@ -490,13 +493,13 @@ async function startRun(items, title, isPlan) {
   camEl.hidden = false; $('#tabs').hidden = true; camFail = '';
   try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
   const needCam = items.some((it) => EX[it.ex].det);
-  const prep = (title, text) => showPanel('<h2>' + title + '</h2><p>' + text + '</p>' + (needCam ? '<button class="btn" data-a="skip-prep">Не ждать, считать кнопкой</button>' : ''));
-  prep('Готовлю камеру', 'Разреши доступ к камере. Видео не записывается и никуда не отправляется: поза считается прямо в телефоне.');
+  const prep = (title, text) => showPanel(linkFx(title, '') + '<p>' + text + '</p>' + (needCam ? '<button class="btn" data-a="skip-prep">Не ждать, считать кнопкой</button>' : ''));
+  prep('Поиск камеры', 'Разреши доступ к камере. Видео не записывается и никуда не отправляется: поза считается прямо в телефоне.');
   const me = run; let skip; const skipped = new Promise((r) => { skip = r; }); run.skipPrep = () => skip('skip');
   try {
     const cam = await Promise.race([withTimeout(camStart(), 20000).then(() => 'ok'), skipped]);
     if (cam === 'ok' && needCam && !pose) {
-      prep('Загружаю счётчик', 'Камера включена. Скачиваю модуль распознавания позы: 15 МБ, в первый раз до минуты, потом открывается сразу.');
+      prep('Загрузка счётчика', 'Камера включена. Скачиваю модуль распознавания позы: 15 МБ, в первый раз до минуты, потом открывается сразу.');
       const r = await Promise.race([withTimeout(loadPose(), 60000).then(() => 'ok'), skipped]);
       if (r === 'skip') camFail = 'Счётчик ещё загружается.';
     } else if (cam === 'skip') camFail = 'Камера не включилась.';
@@ -646,9 +649,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 
 /* ================= Запуск ================= */
 load();
-if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#0A0A0A'); tg.setBackgroundColor && tg.setBackgroundColor('#0A0A0A'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor('#12107A'); tg.setBackgroundColor && tg.setBackgroundColor('#12107A'); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); tg.enableClosingConfirmation && tg.enableClosingConfirmation(); } catch (e) {} }
 async function boot() {
-  if (ME) render(); else app.innerHTML = '<div style="margin:auto;text-align:center"><h1 style="font-size:44px;color:var(--fire2)">Кузня</h1><p class="muted">Разжигаю горн…</p></div>';
+  if (ME) render(); else app.innerHTML = '<div style="margin:auto;text-align:center">' + linkFx('Поиск', 'Сборка профиля завершена<br>Передача в зал') + '</div>';
   const wasOwner = isOwner(), lm = mondayOf(Date.now() - 7 * 864e5), lw = dayKey(lm);
   let adopted = false;
   try {
@@ -662,5 +665,10 @@ async function boot() {
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
 }
 boot(); startDemos();
+(() => { // столбцы «данных» на фоне: случайные служебные строки, смысла не несут
+  const words = ['REP', 'SET', 'XP', 'POSE', 'KNEE', 'HIP', 'CORE', 'SYNC', 'LVL', 'CAM', 'OK', 'RUN'], rnd = (n) => Math.floor(Math.random() * n);
+  const line = () => words[rnd(words.length)] + ' ' + rnd(256).toString(16).toUpperCase().padStart(2, '0') + ' ' + (rnd(9000) + 1000) + ' ' + words[rnd(words.length)];
+  document.querySelectorAll('#bgfx .col').forEach((el) => { const half = Array.from({ length: 26 }, line).join('   '); el.textContent = half + '   ' + half; });
+})();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
 window.__kuznya = { step, newCounter, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
