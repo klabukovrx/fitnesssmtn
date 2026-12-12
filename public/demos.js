@@ -222,18 +222,30 @@ function drawBody(cv) {
   const SC = 3, W = 200, H = 330; cv.width = W * SC; cv.height = H * SC;
   const g = cv.getContext('2d'); g.setTransform(SC, 0, 0, SC, 0, 0); g.clearRect(0, 0, W, H); g.drawImage(im, 0, 0, W, H);
   const lv = {}, sh = {}; key.slice(2).split(',').forEach((x) => { const a = x.split(':'); lv[a[0]] = +a[1]; sh[a[0]] = a[2] === '1'; });
-  const al = (q) => (sh[q] ? .36 + .64 * (lv[q] || 0) : .1), N = .85, T = M ? 27 : 21, T2 = M ? 35 : 31;
+  const some = Object.keys(sh).some((q) => !sh[q]); // выбрана вкладка: показанные зоны горят в полную силу
+  const al = (q) => (sh[q] ? (some ? 1 : .62 + .38 * (lv[q] || 0)) : .07), N = some ? .3 : .85, T = M ? 27 : 21, T2 = M ? 35 : 31;
   const arms = () => { g.beginPath(); [-1, 1].forEach((m) => { g.moveTo(100 + m * T, 84); g.lineTo(100 + m * (T + 1), 150); g.lineTo(100 + m * T2, 176); g.lineTo(100 + m * T2, 214); g.lineTo(100 + m * 100, 214); g.lineTo(100 + m * 100, 84); g.closePath(); }); };
   const rest = () => { arms(); g.rect(0, 0, W, H); };
   const grad = (stops, f) => { const gr = g.createLinearGradient(0, 0, 0, H); stops.forEach((x) => gr.addColorStop(x[0] / H, f(x[1]))); return gr; };
-  const cut = (a) => 'rgba(0,0,0,' + (1 - a).toFixed(3) + ')';
+  const BODY = [[0, ''], [54, ''], [61, 'push'], [98, 'push'], [107, 'core'], [145, 'core'], [152, 'stab'], [167, 'stab'], [176, 'legs'], [316, 'legs'], [321, ''], [330, '']], ARM = [[0, 'push'], [84, 'push'], [94, 'pull'], [330, 'pull']];
+  const pass = (f) => { g.save(); rest(); g.clip('evenodd'); g.fillStyle = grad(BODY, f); g.fillRect(0, 0, W, H); g.restore(); g.save(); arms(); g.clip(); g.fillStyle = grad(ARM, f); g.fillRect(0, 0, W, H); g.restore(); };
   g.globalCompositeOperation = 'destination-out';
-  g.save(); rest(); g.clip('evenodd'); g.fillStyle = grad([[0, N], [54, N], [61, al('push')], [98, al('push')], [107, al('core')], [145, al('core')], [152, al('stab')], [167, al('stab')], [176, al('legs')], [316, al('legs')], [321, N], [330, N]], cut); g.fillRect(0, 0, W, H); g.restore();
-  g.save(); arms(); g.clip(); g.fillStyle = grad([[0, al('push')], [84, al('push')], [94, al('pull')], [330, al('pull')]], cut); g.fillRect(0, 0, W, H); g.restore();
-  // внутренние мышцы — холодный оттенок
+  pass((q) => 'rgba(0,0,0,' + (1 - (q ? al(q) : N)).toFixed(3) + ')');
+  // второй слой той же картинки прибавляет свет показанным зонам: чем выше уровень, тем ярче
+  const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const og = o.getContext('2d'); og.setTransform(SC, 0, 0, SC, 0, 0); og.drawImage(im, 0, 0, W, H);
+  const boost = (q) => (q && sh[q] ? (some ? .75 : .3) + .45 * (lv[q] || 0) : 0);
+  og.globalCompositeOperation = 'destination-in'; const main = g; { const gg = og;
+    const armsO = () => { gg.beginPath(); [-1, 1].forEach((m) => { gg.moveTo(100 + m * T, 84); gg.lineTo(100 + m * (T + 1), 150); gg.lineTo(100 + m * T2, 176); gg.lineTo(100 + m * T2, 214); gg.lineTo(100 + m * 100, 214); gg.lineTo(100 + m * 100, 84); gg.closePath(); }); };
+    const gradO = (stops) => { const gr = gg.createLinearGradient(0, 0, 0, H); stops.forEach((x) => gr.addColorStop(x[0] / H, 'rgba(0,0,0,' + boost(x[1]).toFixed(3) + ')')); return gr; };
+    const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height; const tg = tmp.getContext('2d'); tg.setTransform(SC, 0, 0, SC, 0, 0);
+    tg.save(); tg.beginPath(); [-1, 1].forEach((m) => { tg.moveTo(100 + m * T, 84); tg.lineTo(100 + m * (T + 1), 150); tg.lineTo(100 + m * T2, 176); tg.lineTo(100 + m * T2, 214); tg.lineTo(100 + m * 100, 214); tg.lineTo(100 + m * 100, 84); tg.closePath(); }); tg.rect(0, 0, W, H); tg.clip('evenodd'); tg.fillStyle = gradO(BODY); tg.fillRect(0, 0, W, H); tg.restore();
+    tg.save(); tg.beginPath(); [-1, 1].forEach((m) => { tg.moveTo(100 + m * T, 84); tg.lineTo(100 + m * (T + 1), 150); tg.lineTo(100 + m * T2, 176); tg.lineTo(100 + m * T2, 214); tg.lineTo(100 + m * 100, 214); tg.lineTo(100 + m * 100, 84); tg.closePath(); }); tg.clip(); tg.fillStyle = gradO(ARM); tg.fillRect(0, 0, W, H); tg.restore();
+    gg.setTransform(1, 0, 0, 1, 0, 0); gg.drawImage(tmp, 0, 0); }
+  main.globalCompositeOperation = 'lighter'; main.setTransform(1, 0, 0, 1, 0, 0); main.drawImage(o, 0, 0); main.setTransform(SC, 0, 0, SC, 0, 0);
+  // цвет зоны: внутренние мышцы — голубой, внешние — жёлто-зелёный
   g.globalCompositeOperation = 'source-atop';
-  const tint = (q) => 'rgba(70,205,255,' + (sh[q] ? .1 + .22 * (lv[q] || 0) : 0).toFixed(3) + ')';
-  g.save(); rest(); g.clip('evenodd'); g.fillStyle = grad([[0, ''], [100, ''], [108, 'core'], [145, 'core'], [152, 'stab'], [167, 'stab'], [176, ''], [330, '']], (q) => (q ? tint(q) : 'rgba(70,205,255,0)')); g.fillRect(0, 0, W, H); g.restore();
+  const INNER = { core: 1, stab: 1 };
+  pass((q) => (q && sh[q] ? 'rgba(' + (INNER[q] ? '60,205,255,' : '228,242,58,') + ((INNER[q] ? .2 : .1) + (some ? .2 : 0) + .25 * (lv[q] || 0)).toFixed(3) + ')' : 'rgba(0,0,0,0)'));
   g.globalCompositeOperation = 'source-over';
 }
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
