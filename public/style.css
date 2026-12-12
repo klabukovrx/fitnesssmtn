@@ -804,3 +804,15 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 #cam.novid #vid{opacity:0}
 #cam.novid{background:radial-gradient(120% 80% at 50% 40%,#15128A 0%,#0B0A3C 70%,#05041C 100%)}
 .cam-hint{top:calc(104px + var(--safe-t))}
+
+/* Обучающий тур */
+#tour{position:fixed;inset:0;z-index:80}
+.tour-hole{position:fixed;border:2px solid var(--fire);box-shadow:0 0 0 9999px rgba(4,3,34,.82);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+#tour.nohole{background:rgba(4,3,34,.82)}
+#tour.nohole .tour-hole{display:none}
+.tour-card{position:fixed;left:14px;right:14px;max-width:420px;margin:0 auto;background:#0B0A3C;border:1px solid var(--fire);padding:14px 16px 14px;color:#fff}
+.tour-card h3{font-size:19px;margin:4px 0 6px;text-transform:uppercase}
+.tour-card p{margin:0 0 12px;font-size:14.5px;line-height:1.4}
+.tour-n{font:600 11px/1 var(--mono);color:var(--fire);letter-spacing:.08em}
+.tour-btns{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tour-btns .btn{margin-left:auto;padding:10px 18px}

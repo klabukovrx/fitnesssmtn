@@ -470,6 +470,43 @@ function viewPlan() {
 }
 let heroTab = 'all';
 // Каркасная фигура: сетка по контуру тела, мышечные зоны темнеют по мере прокачки
+// Обучающий тур для новичков: подсветка элемента и короткая подсказка, шаг за шагом
+const TOUR_STEPS = [
+  { title: 'Добро пожаловать в Кузню', text: 'Камера телефона сама считает твои повторения. За минуту покажу, что где находится.' },
+  { tab: 'today', sel: '.exped', title: 'Серия дней', text: 'Один подход с камерой в день продолжает серию. Чем длиннее серия, тем больше опыта за каждое повторение.' },
+  { tab: 'today', sel: '.task', title: 'Задания на сегодня', text: 'Короткие задания на день. За каждое выполненное — дополнительный опыт.' },
+  { tab: 'gym', sel: '.dos', title: 'Зал', text: 'Здесь все упражнения. Нажми на карточку, чтобы посмотреть технику, или «Старт», чтобы сразу начать подход.' },
+  { tab: 'gym', title: 'Как поставить телефон', text: 'Поставь телефон в двух-трёх шагах от себя, чтобы тебя было видно целиком, и разреши доступ к камере. Кнопка «Вид» на экране тренировки меняет картинку: фильтр, обычная камера или без картинки.' },
+  { tab: 'rank', sel: '#tabs [data-tab=rank]', title: 'Рейтинг', text: 'Соревнование с другими участниками. В зачёт идут только повторения, которые посчитала камера.' },
+  { tab: 'plan', sel: '#tabs [data-tab=plan]', title: 'План', text: 'Тренировки по дням недели, подобранные под тебя. Открой день и нажми «Начать».' },
+  { tab: 'hero', sel: '.ch-body', title: 'Герой', text: 'Твой прогресс. Чем больше тренируешь зону тела, тем ярче она светится. Ниже — достижения и настройки.' },
+  { tab: 'gym', title: 'Всё готово', text: 'Сделай первый подход — выбери любое упражнение и нажми «Старт». Пройти обучение заново можно в настройках на экране «Герой».', last: 1 },
+];
+const TOUR = { i: -1, t: 0 };
+function tourPlace() {
+  const el = $('#tour'); if (!el || TOUR.i < 0) return;
+  const st = TOUR_STEPS[TOUR.i], hole = el.querySelector('.tour-hole'), card = el.querySelector('.tour-card'), vh = window.innerHeight, vw = window.innerWidth;
+  const tg = st.sel ? document.querySelector(st.sel) : null, r = tg ? tg.getBoundingClientRect() : null;
+  if (!r || r.width < 4) { el.classList.add('nohole'); card.style.top = '50%'; card.style.bottom = 'auto'; card.style.transform = 'translateY(-50%)'; return; }
+  el.classList.remove('nohole');
+  const x0 = Math.max(4, r.left - 6), y0 = Math.max(4, r.top - 6), x1 = Math.min(vw - 4, r.right + 6), y1 = Math.min(vh - 4, r.bottom + 6);
+  hole.style.left = x0 + 'px'; hole.style.top = y0 + 'px'; hole.style.width = (x1 - x0) + 'px'; hole.style.height = (y1 - y0) + 'px';
+  card.style.transform = 'none';
+  if ((y0 + y1) / 2 < vh / 2) { card.style.top = Math.min(y1 + 14, vh - card.offsetHeight - 12) + 'px'; card.style.bottom = 'auto'; } else { card.style.bottom = Math.min(vh - y0 + 14, vh - card.offsetHeight - 12) + 'px'; card.style.top = 'auto'; }
+}
+function tourShow() {
+  const st = TOUR_STEPS[TOUR.i]; let el = $('#tour');
+  if (!el) { el = document.createElement('div'); el.id = 'tour'; document.body.appendChild(el); }
+  if (st.tab && tab !== st.tab) { tab = st.tab; render(); }
+  window.scrollTo(0, 0);
+  el.innerHTML = '<div class="tour-hole"></div><div class="tour-card" role="dialog" aria-label="Обучение"><span class="tour-n">' + (TOUR.i + 1) + ' / ' + TOUR_STEPS.length + '</span><h3>' + st.title + '</h3><p>' + st.text + '</p><div class="tour-btns">' + (st.last ? '' : '<button class="link" data-a="tour-skip">Пропустить</button>') + '<button class="btn fire" data-a="tour-next">' + (st.last ? 'Начать' : 'Дальше') + '</button></div></div>';
+  el.classList.add('nohole');
+  const tg = st.sel ? document.querySelector(st.sel) : null; if (tg && !tg.closest('#tabs')) tg.scrollIntoView({ block: 'center' });
+  requestAnimationFrame(() => requestAnimationFrame(tourPlace));
+  clearInterval(TOUR.t); TOUR.t = setInterval(tourPlace, 400);
+}
+function tourStart() { if (run || !S.profile) return; TOUR.i = 0; tourShow(); }
+function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); if (el) el.remove(); S.set.tour = 1; save(); window.scrollTo(0, 0); }
 // Фоновая музыка владельца: свои файлы загружаются на сервер и играют по кругу
 const musOn = () => S.set.music !== false; // включена, пока человек сам не выключит
 const MUS = { tracks: null, loading: false, i: 0, audio: null, url: null, busy: '', err: '' };
@@ -546,7 +583,7 @@ function viewHero() {
     partsTray() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '<div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '<div class="toggle"><span>Обучение</span><button class="link" data-a="tour-start">Пройти заново</button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
@@ -586,8 +623,10 @@ function bindOnboard() {
     let lat = own ? cityLat(city) : null; if (own && lat == null && latSel.value !== '') lat = +latSel.value;
     const err = !(age >= 12 && age <= 90) ? 'Укажи возраст от 12 до 90 лет.' : !own ? '' : !(h >= 120 && h <= 230) ? 'Укажи рост в сантиметрах, от 120 до 230.' : !(w >= 30 && w <= 250) ? 'Укажи вес в килограммах, от 30 до 250.' : lat == null ? 'Впиши город или выбери климатический пояс: от него зависит план по витамину D.' : '';
     if (err) { $('#f-err').textContent = err; return; }
-    S.profile = { name: $('#f-name').value.trim().slice(0, 24) || 'Герой', sex: F.sex, age, h, w, city, lat, level: F.level, kb: F.kb, days: F.days, limits: F.limits, start: (S.profile && S.profile.start) || Date.now() };
-    F = null; save(); tab = 'today'; render(); window.scrollTo(0, 0); haptic('success');
+    const __np = { name: $('#f-name').value.trim().slice(0, 24) || 'Герой', sex: F.sex, age, h, w, city, lat, level: F.level, kb: F.kb, days: F.days, limits: F.limits, start: (S.profile && S.profile.start) || Date.now() };
+    const fresh = !S.profile;
+    S.profile = __np; if (fresh && S.set.tour !== 1) S.set.tour = 0;
+    F = null; save(); tab = 'today'; render(); window.scrollTo(0, 0); haptic('success'); if (S.set.tour === 0) tourStart();
   });
 }
 
@@ -893,6 +932,9 @@ document.addEventListener('click', (e) => {
   else if (a === 'body-sex') { S.set.body = b.dataset.v; save(); render(); }
   else if (a === 'tg-fx') { const m = camMode(); S.set.fx = m === 'off'; S.set.vid = m !== 'raw'; save(); render(); }
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
+  else if (a === 'tour-next') { if (TOUR_STEPS[TOUR.i].last || TOUR.i >= TOUR_STEPS.length - 1) tourEnd(); else { TOUR.i++; tourShow(); } }
+  else if (a === 'tour-skip') tourEnd();
+  else if (a === 'tour-start') tourStart();
   else if (a === 'tg-music') { S.set.music = !musOn(); save(); if (musOn()) musPlay(0); else { musStop(); render(); } }
   else if (a === 'mus-next') musPlay(1);
   else if (a === 'mus-del') { const t = MUS.tracks[+b.dataset.i]; if (t && confirm('Убрать трек «' + t + '»?')) api('/api/music/' + encodeURIComponent(t), { method: 'DELETE' }).then((r) => { const was = MUS.audio && !MUS.audio.paused && MUS.tracks[MUS.i] === t; MUS.tracks = r.tracks; MUS.i = 0; if (was) { musStop(); musPlay(0); } render(); }).catch(() => { MUS.err = 'Не удалось убрать трек'; render(); }); }
@@ -931,6 +973,7 @@ async function boot() {
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
   if (online && !ME.solo && musOn() && MUS.tracks === null) musLoad();
   track('open');
+  if (S.profile && S.set.tour === 0 && !$('#onb')) tourStart();
 }
 boot(); startDemos();
 (() => { // столбцы «данных» на фоне: случайные служебные строки, смысла не несут
