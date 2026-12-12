@@ -541,9 +541,25 @@ const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 
 function draw(lm, res) {
   const W = vid.videoWidth, H = vid.videoHeight; if (ovl.width !== W) { ovl.width = W; ovl.height = H; }
   const g = ovl.getContext('2d'); g.clearRect(0, 0, W, H); if (!lm) return;
-  g.lineWidth = Math.max(3, W / 160); g.lineCap = 'square'; g.strokeStyle = 'rgba(244,244,238,.9)';
-  BONES.forEach(([a, b]) => { const p = lm[a], q = lm[b]; if ((p.visibility || 0) < .4 || (q.visibility || 0) < .4) return; g.beginPath(); g.moveTo(p.x * W, p.y * H); g.lineTo(q.x * W, q.y * H); g.stroke(); });
-  if (res && res.pts.length) { g.strokeStyle = res.ok ? '#C8FF00' : '#FF2D55'; g.lineWidth *= 1.6; g.beginPath(); res.pts.forEach((p, i) => (i ? g.lineTo(p.x * W, p.y * H) : g.moveTo(p.x * W, p.y * H))); g.stroke(); g.fillStyle = '#fff'; res.pts.forEach((p) => { g.beginPath(); g.arc(p.x * W, p.y * H, g.lineWidth * .8, 0, 7); g.fill(); }); }
+  const u = Math.max(3, W / 160), q8 = (v) => Math.round(v / u) * u; // привязка к сетке даёт «пиксельный» вид
+  const vis = (p) => (p.visibility || 0) >= .4, seg = (color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'butt'; BONES.forEach(([a, b]) => { const p = lm[a], q = lm[b]; if (!vis(p) || !vis(q)) return; g.beginPath(); g.moveTo(q8(p.x * W), q8(p.y * H)); g.lineTo(q8(q.x * W), q8(q.y * H)); g.stroke(); }); };
+  // голограмма: широкая фиолетовая основа, синяя середина, тонкая бирюзовая жила
+  seg('rgba(108,58,255,.55)', u * 4.5); seg('rgba(40,60,255,.7)', u * 2.6); seg('rgba(120,255,230,.95)', u * .8);
+  const used = {}; BONES.forEach(([a, b]) => { used[a] = used[b] = 1; });
+  Object.keys(used).forEach((k, i) => { const p = lm[k]; if (!vis(p)) return; const x = q8(p.x * W), y = q8(p.y * H); g.fillStyle = i % 2 ? '#F2F2EE' : '#0B0A3C'; g.fillRect(x - u, y - u, u * 2, u * 2); g.fillStyle = i % 2 ? '#0B0A3C' : '#F2F2EE'; g.fillRect(x - u, y - u, u, u); });
+  if (res && res.pts.length) { g.strokeStyle = res.ok ? '#E4F23A' : '#FF2D55'; g.lineWidth = u * 1.6; g.beginPath(); res.pts.forEach((p, i) => (i ? g.lineTo(p.x * W, p.y * H) : g.moveTo(p.x * W, p.y * H))); g.stroke(); g.fillStyle = '#fff'; res.pts.forEach((p) => g.fillRect(p.x * W - u, p.y * H - u, u * 2, u * 2)); }
+  // метка цели: уголки вокруг фигуры, крестики, подпись и жёлтая стрелка-указатель
+  const pts = lm.filter(vis); if (pts.length < 6) return;
+  const x0 = Math.max(u * 2, Math.min.apply(null, pts.map((p) => p.x)) * W - u * 6), x1 = Math.min(W - u * 2, Math.max.apply(null, pts.map((p) => p.x)) * W + u * 6), y0 = Math.max(H * .2, Math.min.apply(null, pts.map((p) => p.y)) * H - u * 8), y1 = Math.min(H - u * 2, Math.max.apply(null, pts.map((p) => p.y)) * H + u * 5), L = u * 7;
+  g.strokeStyle = 'rgba(242,242,238,.95)'; g.lineWidth = u * .7; g.beginPath();
+  [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(([x, y, sx, sy]) => { g.moveTo(x + L * sx, y); g.lineTo(x, y); g.lineTo(x, y + L * sy); });
+  [[x1 + u * 4, y0 + u * 10], [x0 - u * 4, (y0 + y1) / 2], [x1 + u * 3, y1 - u * 14], [x0 + u * 6, y0 - u * 4]].forEach(([x, y]) => { g.moveTo(x - u * 2, y); g.lineTo(x + u * 2, y); g.moveTo(x, y - u * 2); g.lineTo(x, y + u * 2); });
+  g.stroke();
+  const it = run && run.items && cur(), c = run && run.c, cx = (x0 + x1) / 2, mir = camEl.classList.contains('mirror');
+  const text = (str, x, y, size, color) => { g.save(); g.translate(x, y); if (mir) g.scale(-1, 1); g.font = '700 ' + size + 'px "Inter Tight",system-ui,sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(11,10,60,.55)'; const w = g.measureText(str).width; g.fillRect(-w / 2 - u, -size, w + u * 2, size * 1.3); g.fillStyle = color; g.fillText(str, 0, 0); g.fillRect(-w / 2 - u, size * .3, w + u * 2, u * .5); g.restore(); };
+  if (it) { text(c ? (it.n - Math.floor(c.n || c.held || 0) > 0 ? 'ещё ' + (it.n - Math.floor(c.n || c.held || 0)) + (EX[it.ex].hold ? ' с' : '') : 'цель взята') : '', cx, y0 - u * 8, u * 4, '#C9CDE4'); text(EX[it.ex].name.toUpperCase(), cx, y0 - u * 2.5, u * 4.6, '#F2F2EE'); }
+  const hp = [lm[23], lm[24]].filter(vis); if (hp.length) { const mx = hp.reduce((t, p) => t + p.x, 0) / hp.length * W, my = hp.reduce((t, p) => t + p.y, 0) / hp.length * H, r = u * 4.5, up = !c || c.phase !== 'hi';
+    g.save(); g.translate(mx, my); if (!up) g.rotate(Math.PI); g.fillStyle = '#F2E21A'; g.beginPath(); g.moveTo(0, -r); g.lineTo(r, -r * .1); g.lineTo(r, r); g.lineTo(-r, r); g.lineTo(-r, -r * .1); g.closePath(); g.fill(); g.strokeStyle = '#111214'; g.lineWidth = u * 1.1; g.beginPath(); g.moveTo(0, r * .65); g.lineTo(0, -r * .45); g.moveTo(-r * .45, 0); g.lineTo(0, -r * .5); g.lineTo(r * .45, 0); g.stroke(); g.restore(); }
 }
 function loop() {
   raf = requestAnimationFrame(loop);
@@ -750,4 +766,4 @@ boot(); startDemos();
   document.querySelectorAll('#bgfx .col').forEach((el) => { const half = Array.from({ length: 26 }, line).join('   '); el.textContent = half + '   ' + half; });
 })();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
-window.__kuznya = { step, newCounter, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
+window.__kuznya = { step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
