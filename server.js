@@ -146,12 +146,31 @@ function auth(req) {
     const owner = OWNER_ID != null ? tgUser.id === OWNER_ID : q.count.get().n === 0; // без OWNER_ID владельцем становится первый вошедший
     q.insert.run(tgUser.id, name, tgUser.username || null, Date.now(), owner ? 1 : 0);
     // приглашение: ссылка вида ?startapp=ref<id пригласившего>
-    const m = /^ref(\d{1,15})$/.exec(tgUser.start_param || (DEV ? String(req.headers['x-dev-ref'] || '') : ''));
+    const m = /^(?:ref|du)(\d{1,15})(?:_|$)/.exec(tgUser.start_param || (DEV ? String(req.headers['x-dev-ref'] || '') : ''));
     if (m && Number(m[1]) !== tgUser.id && q.user.get(Number(m[1]))) q.setRef.run(Number(m[1]), tgUser.id);
     u = q.user.get(tgUser.id);
   } else if (u.name !== name) { q.rename.run(name, tgUser.username || null, u.id); u.name = name; }
   if (OWNER_ID != null) u.is_owner = u.id === OWNER_ID ? 1 : 0;
+  const sp = tgUser.start_param || (DEV ? String(req.headers['x-dev-ref'] || '') : '');
+  if (sp.startsWith('du') && !INV_SEEN.has(sp + ':' + u.id)) { INV_SEEN.add(sp + ':' + u.id); try { duelInvited(u, sp); } catch (e) {} }
   return u;
+}
+
+/* ---------- Приглашение на дуэль ссылкой: «го на дуэль» в любой чат ---------- */
+// Ссылка вида ?startapp=du<кто зовёт>_<формат>_<упражнение>_<время>_<подпись>. Кто открыл — получает вызов, один раз.
+db.exec('CREATE TABLE IF NOT EXISTS duel_inv (tok TEXT NOT NULL, uid INTEGER NOT NULL, PRIMARY KEY (tok, uid))');
+const INV_SEEN = new Set();
+const invSig = (base) => crypto.createHmac('sha256', BOT_TOKEN || 'dev').update(base).digest('hex').slice(0, 10);
+function invToken(uid, kind, ex) { const base = 'du' + uid + '_' + kind + '_' + (ex || 'x') + '_' + Date.now().toString(36); return base + '_' + invSig(base); }
+function duelInvited(u, tok) {
+  const m = /^du(\d{1,15})_([a-z0-9]{1,6})_([a-z0-9]{1,10})_([a-z0-9]{6,10})_([a-f0-9]{10})$/.exec(tok); if (!m) return;
+  const from = Number(m[1]), kind = m[2], ex = kind === 'round' ? m[3] : '', now = Date.now(), ts = parseInt(m[4], 36);
+  if (invSig(tok.slice(0, tok.lastIndexOf('_'))) !== m[5] || from === u.id || now - ts > 7 * 864e5 || !DUEL[kind] || (kind === 'round' && !DUEL_EX[ex])) return;
+  const o = q.user.get(from); if (!o) return;
+  if (db.prepare('INSERT OR IGNORE INTO duel_inv (tok, uid) VALUES (?, ?)').run(tok, u.id).changes === 0) return; // эту ссылку человек уже открывал
+  if (dq.pair.get(from, u.id).n || dq.open.get(from).n >= 5) return;
+  dq.add.run(from, u.id, kind, ex, now);
+  notify(from, u.name + ' открыл твой вызов на дуэль: ' + duelTitle({ kind, ex }) + '.');
 }
 
 /* ---------- Резервные копии базы ---------- */
@@ -261,6 +280,17 @@ function duelApi(me, req, res, p, b) {
     const id = Number(dq.add.run(me.id, to, kind, ex, now).lastInsertRowid); q.act.run(me.id, now, 'duel', 'call');
     notify(to, me.name + ' вызывает тебя на дуэль: ' + duelTitle({ kind, ex }) + '. Открой Кузню, чтобы принять вызов.');
     return send(res, 200, { ok: true, id });
+  }
+  if (p === '/api/duel/invite' && req.method === 'POST') { // картинка-вызов, которую можно отправить человеку или в чат
+    const kind = String(b.kind || ''), ex = kind === 'round' ? String(b.ex || '') : '';
+    if (!DUEL[kind] || (kind === 'round' && !DUEL_EX[ex])) return send(res, 400, { error: 'params' });
+    const tok = invToken(me.id, kind, ex), link = BOT_NAME ? 'https://t.me/' + BOT_NAME + '?startapp=' + tok : '';
+    const text = 'Го на дуэль! ' + me.name + ' зовёт: ' + (kind === 'round' ? (DUEL_EX[ex] || ex).toLowerCase() + ', кто больше за ' + (ex === 'plank' ? 'две минуты' : 'минуту') : 'кто наберёт больше очков за ' + ({ day: 'сутки', d3: 'три дня', week: 'неделю' }[kind] || DUEL[kind].name)) + '. Принимаешь?';
+    q.act.run(me.id, now, 'duel', 'invite');
+    if (!BOT_TOKEN || !link || !APP_URL) return send(res, 200, { ok: true, tok, link, text, prepared: null });
+    return tgApi('savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
+      result: { type: 'photo', id: 'du' + now.toString(36), photo_url: APP_URL + '/duel.jpg?v=' + BUILD, thumbnail_url: APP_URL + '/duel.jpg?v=' + BUILD, photo_width: 1280, photo_height: 960, caption: text, reply_markup: { inline_keyboard: [[{ text: '⚔ Принять вызов', url: link }]] } } })
+      .then((j) => send(res, 200, { ok: true, tok, link, text, prepared: j && j.ok ? j.result.id : null }), () => send(res, 200, { ok: true, tok, link, text, prepared: null }));
   }
   if (p === '/api/duel/act' && req.method === 'POST') {
     const d = dq.get.get(Number(b.id) || 0), act = String(b.do || '');
@@ -436,7 +466,7 @@ async function api(req, res, url) {
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
   }
-  if (p === '/api/duels' || p === '/api/duel' || p === '/api/duel/act' || p === '/api/duel/live') { const r = duelApi(me, req, res, p, req.method === 'POST' ? await body(req) : {}); if (r !== null) return r; }
+  if (p === '/api/duels' || p === '/api/duel' || p === '/api/duel/invite' || p === '/api/duel/act' || p === '/api/duel/live') { const r = duelApi(me, req, res, p, req.method === 'POST' ? await body(req) : {}); if (r !== null) return r; }
   if (p === '/api/morning/invoice' && req.method === 'POST') {
     if (me.morning || me.is_owner) return send(res, 200, { me: pub(me) });
     if (!BOT_TOKEN) { if (!DEV) return send(res, 503, { error: 'no_bot_token' }); grantMorning(me.id, 'dev-' + Date.now(), 0); return send(res, 200, { me: pub(q.user.get(me.id)) }); }

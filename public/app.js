@@ -423,7 +423,7 @@ let ADMIN = null;
 const STATS = { d: null, loading: false, open: 0, acts: {}, t: 0 };
 function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0) render(); }); }
 const ago = (t, now) => { if (!t) return 'ещё не заходил'; const m = Math.floor((now - t) / 60000); return m < 3 ? 'сейчас в сети' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : m < 2880 ? 'вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
-const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'duel' ? (i === 'call' ? 'Вызвал на дуэль' : i === 'accept' ? 'Принял дуэль' : 'Дуэль окончена') : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? (i === 'morning' ? 'Купил «Утреннюю зарядку»' : 'Купил заморозки: ' + i) : k; };
+const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'duel' ? (i === 'call' ? 'Вызвал на дуэль' : i === 'accept' ? 'Принял дуэль' : i === 'invite' ? 'Позвал на дуэль в чат' : 'Дуэль окончена') : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? (i === 'morning' ? 'Купил «Утреннюю зарядку»' : 'Купил заморозки: ' + i) : k; };
 // Полоска владельца наверху экрана «Сегодня»: сколько людей в сети и за день, нажатие открывает воронку
 function ownerBar() {
   if (!isOwner() || (ME && ME.solo)) return '';
@@ -560,8 +560,17 @@ function duelSheet() {
   const people = riv.length ? '<div class="du-people">' + riv.map((r) => '<button class="du-p' + (f.to === r.id ? ' on' : '') + '" data-a="du-pick" data-id="' + r.id + '">' + face(r.id) + '<span>' + esc(r.name) + '</span><small>' + r.xp + ' XP</small></button>').join('') + '</div>' : '<p class="small muted">Пока некого вызвать. Пригласи друга — и сразись с ним.</p><button class="btn block" data-a="share">Пригласить друга</button>';
   const kinds = '<div class="du-chips">' + Object.keys(DU_K).map((k) => '<button class="' + (f.kind === k ? 'on' : '') + '" data-a="du-kind" data-k="' + k + '">' + DU_K[k] + '</button>').join('') + '</div><p class="small muted du-hint">' + DU_HINT[f.kind] + ' Приз победителю: +' + ((d && d.kinds[f.kind].prize) || 0) + ' XP.</p>';
   const exs = f.kind === 'round' && d ? '<span class="eyebrow">Упражнение</span><div class="du-chips">' + Object.keys(d.exs).map((k) => '<button class="' + (f.ex === k ? 'on' : '') + '" data-a="du-ex" data-k="' + k + '">' + esc(d.exs[k]) + '</button>').join('') + '</div>' : '';
-  el.innerHTML = '<div class="sheet-card du-sheet" role="dialog" aria-label="Новая дуэль"><h3>⚔ Новая дуэль</h3><span class="eyebrow">Соперник</span>' + (d ? people : '<p class="small muted">Загружаю…</p>') + '<span class="eyebrow">Формат</span>' + kinds + exs + (DU.err ? '<p class="err">' + esc(DU.err) + '</p>' : '') + '<button class="btn fire block" data-a="du-send"' + (f.to ? '' : ' disabled') + '>Бросить вызов</button><button class="btn block" data-a="how-close">Закрыть</button></div>';
+  el.innerHTML = '<div class="sheet-card du-sheet" role="dialog" aria-label="Новая дуэль"><h3>⚔ Новая дуэль</h3><span class="eyebrow">Соперник</span>' + (d ? people : '<p class="small muted">Загружаю…</p>') + '<span class="eyebrow">Формат</span>' + kinds + exs + (DU.err ? '<p class="err">' + esc(DU.err) + '</p>' : '') + '<button class="btn fire block" data-a="du-send"' + (f.to ? '' : ' disabled') + '>Бросить вызов</button><button class="btn block" data-a="du-inv">Позвать в чат Telegram</button><p class="small muted du-hint">Отправь картинку-вызов человеку или в общий чат. Кто нажмёт — сразится с тобой.</p><button class="btn block" data-a="how-close">Закрыть</button></div>';
   el.hidden = false;
+}
+async function duelInvite() {
+  const f = DU.f; let r; DU.err = '';
+  try { r = await api('/api/duel/invite', { method: 'POST', body: { kind: f.kind, ex: f.ex } }); } catch (e) { DU.err = 'Нет связи с сервером.'; return duelSheet(); }
+  track('share', 'duel-invite'); haptic('light'); hideHow();
+  try { if (r.prepared && tg && tg.shareMessage) { tg.shareMessage(r.prepared, (ok) => { if (ok) toast('Вызов отправлен', 'Ждём, кто примет'); }); return; } } catch (e) {}
+  const link = r.link || location.origin, u = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(r.text);
+  try { if (tg && tg.initData && tg.openTelegramLink) { tg.openTelegramLink(u); return; } } catch (e) {}
+  if (navigator.share) navigator.share({ text: r.text + ' ' + link }).catch(() => {}); else window.open(u, '_blank');
 }
 async function duelSend() {
   const f = DU.f; if (!f.to) return; DU.err = '';
@@ -1258,6 +1267,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'du-kind') { DU.f.kind = b.dataset.k; duelSheet(); }
   else if (a === 'du-ex') { DU.f.ex = b.dataset.k; duelSheet(); }
   else if (a === 'du-send') duelSend();
+  else if (a === 'du-inv') duelInvite();
   else if (a === 'du-act') duelAct(+b.dataset.id, b.dataset.do);
   else if (a === 'du-go') duelGo(+b.dataset.id);
   else if (a === 'lv-share') { S.set.dshare = !S.set.dshare; save(); }
