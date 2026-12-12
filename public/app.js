@@ -592,29 +592,45 @@ function duelPopups() {
 }
 setInterval(() => { if (!document.hidden && online && S.profile && !run) loadDuels(true); }, 7000);
 // Дуэль вживую внутри тренировки
+// Сопернику можно показывать схему своих движений (не видео): 15 точек тела, по согласию
+const LP = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28], LPB = [[1, 2], [3, 4], [3, 5], [5, 7], [4, 6], [6, 8], [3, 9], [4, 10], [9, 10], [9, 11], [11, 13], [10, 12], [12, 14]];
+function livePack() { const lm = run.live.lm; if (!lm || !vid.videoHeight) return null; const o = []; LP.forEach((i) => { const p = lm[i]; o.push(Math.round(p.x * 1000), Math.round(p.y * 1000), (p.visibility || 0) >= .4 ? 1 : 0); }); o.push(Math.round(vid.videoWidth / vid.videoHeight * 100)); return o; }
+function liveOppDraw() {
+  const L = run.live, cv = $('#liveOpp'); if (!L || !L.hp || !cv || cv.offsetWidth === 0) return;
+  const W = cv.offsetWidth * 2, H = cv.offsetHeight * 2; if (cv.width !== W) { cv.width = W; cv.height = H; }
+  if (!L.cur || L.cur.length !== L.hp.length) L.cur = L.hp.slice(); else for (let i = 0; i < L.hp.length; i++) L.cur[i] = i % 3 === 2 ? L.hp[i] : L.cur[i] + (L.hp[i] - L.cur[i]) * .25; // плавно догоняем последнюю позу
+  const g = cv.getContext('2d'), c = L.cur, asp = (c[45] || 133) / 100, sc = Math.min(W / asp, H) * .96, ox = (W - sc * asp) / 2, oy = (H - sc) / 2;
+  const P = (i) => [ox + c[i * 3] / 1000 * sc * asp, oy + c[i * 3 + 1] / 1000 * sc], V = (i) => c[i * 3 + 2] > 0, u = Math.max(3, H / 110);
+  g.clearRect(0, 0, W, H);
+  [['rgba(108,58,255,.6)', u * 4.5], ['rgba(40,60,255,.8)', u * 2.6], ['rgba(214,242,26,.95)', u * .9]].forEach(([col, w]) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; LPB.forEach(([a, b]) => { if (!V(a) || !V(b)) return; const p = P(a), q = P(b); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }); });
+  if (V(0)) { const n = P(0), r = V(1) && V(2) ? Math.max(u * 3, Math.hypot(P(1)[0] - P(2)[0], P(1)[1] - P(2)[1]) * .75) : u * 5; g.strokeStyle = 'rgba(214,242,26,.95)'; g.lineWidth = u * .9; g.beginPath(); g.arc(n[0], n[1], r, 0, 6.3); g.stroke(); if (V(3) && V(4)) { const m = [(P(3)[0] + P(4)[0]) / 2, (P(3)[1] + P(4)[1]) / 2]; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(n[0], n[1] + r); g.stroke(); } }
+  g.fillStyle = '#fff'; for (let i = 3; i < 15; i++) if (V(i)) { const p = P(i); g.fillRect(p[0] - u, p[1] - u, u * 2, u * 2); }
+}
 const liveCount = () => { const c = run.c, ex = EX[cur().ex]; return !run.auto ? 0 : ex.hold ? Math.floor(c.held) : Math.max(0, c.n - (c.man || 0)); };
 function liveLobby(tip) {
   const me = run, L = run.live; clearInterval(run.cd); let key = '';
   const bar = $('#liveBar');
   const ui = () => {
-    if (run !== me) { clearInterval(L.ui); clearInterval(L.poll); bar.hidden = true; return; }
+    if (run !== me) { clearInterval(L.ui); clearTimeout(L.poll); bar.hidden = true; camEl.classList.remove('split'); $('#liveSplit').hidden = true; return; }
     const now = Date.now();
     if (!run.counting && !L.sent) {
-      const left = L.go ? Math.ceil((L.go - now) / 1000) : 0, k = L.go ? 'c' + left : 'w' + (L.oppReady ? 1 : 0);
+      const left = L.go ? Math.ceil((L.go - now) / 1000) : 0, k = (L.go ? 'c' + left : 'w' + (L.oppReady ? 1 : 0)) + (S.set.dshare ? 's' : '') + (L.hp ? 'h' : '');
       if (L.go && now >= L.go) { go(); bar.hidden = false; }
       else if (k !== key) { key = k; if (L.go) beep(440, .06);
-        showPanel('<span class="eyebrow">Дуэль онлайн · ' + esc(EX[cur().ex].name) + ' · ' + L.win + ' с</span>' + (L.go ? '<div class="lv-cd">' + Math.max(1, left) + '</div><p>Оба готовы. Приготовься!</p>' : '<h3 class="lv-h">Ты готов</h3><div class="lv-st"><span class="on">Ты ✓</span><span class="' + (L.oppReady ? 'on' : '') + '">' + esc(L.name.slice(0, 14)) + (L.oppReady ? ' ✓' : ' …') + '</span></div><p>' + (L.oppReady ? 'Соперник на месте, стартуем…' : 'Ждём, пока соперник зайдёт в дуэль и встанет перед камерой.') + '</p><p class="small">' + tip + '</p>' + (run.auto ? '' : '<p class="small err">Камера не считает — в дуэль пойдёт ноль.</p>'))); }
+        showPanel('<span class="eyebrow">Дуэль онлайн · ' + esc(EX[cur().ex].name) + ' · ' + L.win + ' с</span>' + (L.go ? '<div class="lv-cd">' + Math.max(1, left) + '</div><p>Оба готовы. Приготовься!</p>' : '<h3 class="lv-h">Ты готов</h3><div class="lv-st"><span class="on">Ты ✓</span><span class="' + (L.oppReady ? 'on' : '') + '">' + esc(L.name.slice(0, 14)) + (L.oppReady ? ' ✓' : ' …') + '</span></div><p>' + (L.oppReady ? 'Соперник на месте, стартуем…' : 'Ждём, пока соперник зайдёт в дуэль и встанет перед камерой.') + '</p><p class="small">' + tip + '</p>' + (run.auto ? '' : '<p class="small err">Камера не считает — в дуэль пойдёт ноль.</p>')) + '<button class="btn lv-share' + (S.set.dshare ? ' on' : '') + '" data-a="lv-share">' + (S.set.dshare ? '✓ Соперник видит мои движения' : 'Показать сопернику мои движения') + '</button><p class="small muted">Передаётся только схема тела из линий — не видео и не лицо.' + (L.hp ? ' Соперник свои движения показывает.' : '') + '</p>'); }
     }
+    camEl.classList.toggle('split', !!L.hp && !L.sent); $('#liveSplit').hidden = !(L.hp && !L.sent); if (L.hp) { $('#liveOppName').textContent = L.name; $('#liveOppN').textContent = run.counting ? L.his : ''; }
     if (run.counting) { const left = Math.max(0, Math.ceil((L.end - now) / 1000)), my = liveCount();
       bar.innerHTML = '<span class="' + (my >= L.his ? 'lead' : '') + '"><small>Ты</small>' + my + '</span><i>' + left + ' с</i><span class="' + (L.his > my ? 'lead' : '') + '"><small>' + esc(L.name.slice(0, 10)) + '</small>' + L.his + '</span>';
       if (now >= L.end) { say('Стоп'); finishSet(); } }
   };
   const poll = () => { if (run !== me || L.sent) return;
-    api('/api/duel/live', { method: 'POST', body: { id: L.id, ready: 1, n: run.counting ? liveCount() : 0 } }).then((r) => { const off = r.now - Date.now(); L.win = r.win; L.oppReady = r.oppReady; L.his = r.his; if (r.go && !L.go) { L.go = r.go - off; L.end = r.end - off; }
-      if (r.st === 'done' || r.st === 'gone') { if (run === me && !run.counting) { toast('Дуэль уже завершена'); finishRun(false); } } }).catch(() => {}); };
-  L.ui = setInterval(ui, 200); L.poll = setInterval(poll, 1000); poll(); ui();
+    L.poll = setTimeout(poll, S.set.dshare || L.hp ? 280 : 1000); if (L.busy) return; L.busy = 1;
+    api('/api/duel/live', { method: 'POST', body: { id: L.id, ready: 1, n: run.counting ? liveCount() : 0, pose: S.set.dshare ? livePack() || undefined : undefined } }).then((r) => { L.hp = r.hp || null; const off = r.now - Date.now(); L.win = r.win; L.oppReady = r.oppReady; L.his = r.his; if (r.go && !L.go) { L.go = r.go - off; L.end = r.end - off; }
+      if (r.st === 'done' || r.st === 'gone') { if (run === me && !run.counting) { toast('Дуэль уже завершена'); finishRun(false); } } }).catch(() => {}).then(() => { L.busy = 0; }); };
+  L.ui = setInterval(ui, 200); poll(); ui();
 }
-function liveDone(cam) { const L = run.live; if (L.sent) return; L.sent = 1; clearInterval(L.poll); $('#liveBar').hidden = true;
+function liveDone(cam) { const L = run.live; if (L.sent) return; L.sent = 1; clearTimeout(L.poll); $('#liveBar').hidden = true; camEl.classList.remove('split'); $('#liveSplit').hidden = true;
   const send = (k) => api('/api/duel/live', { method: 'POST', body: { id: L.id, n: cam, done: 1 } }).then(() => setTimeout(() => loadDuels(true), 800)).catch(() => { if (k < 3) setTimeout(() => send(k + 1), 1500); }); send(0); }
 // Платный сет «Утренняя зарядка»: пять минут на всё тело, первый запуск бесплатно
 const MORN = [['headturn', [8, 10, 12]], ['armswing', [10, 12, 15]], ['squat', [10, 12, 15]], ['pushup', [5, 8, 12]], ['lunge', [8, 10, 12]], ['bridge', [10, 12, 15]], ['birddog', [8, 10, 12]], ['plank', [20, 30, 40]]];
@@ -1049,10 +1065,12 @@ function draw(lm, res) {
 }
 function loop() {
   raf = requestAnimationFrame(loop);
+  if (run && run.live) liveOppDraw();
   if (!run || !pose || !stream || vid.readyState < 2 || vid.currentTime === lastVT) return;
   lastVT = vid.currentTime;
   let r; try { r = pose.detectForVideo(vid, performance.now()); } catch (e) { return; }
   const lm = r && r.landmarks && r.landmarks[0];
+  if (run.live) run.live.lm = lm || null;
   let res = null;
   if (lm && run.counting && run.c && run.c.det) { res = step(run.c, lm, vid.videoWidth, vid.videoHeight, performance.now()); onStep(res); }
   else if (!lm && run.counting && run.c && run.c.det) setHint('Встань в кадр целиком', true);
@@ -1242,6 +1260,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'du-send') duelSend();
   else if (a === 'du-act') duelAct(+b.dataset.id, b.dataset.do);
   else if (a === 'du-go') duelGo(+b.dataset.id);
+  else if (a === 'lv-share') { S.set.dshare = !S.set.dshare; save(); }
   else if (a === 'du-refresh') loadDuels(true);
   else if (a === 'du-open') { tab = 'rank'; render(); setTimeout(() => { const el = $('#duels'); if (el) el.scrollIntoView({ block: 'start' }); }, 60); }
   else if (a === 'morn-buy') mornBuy();

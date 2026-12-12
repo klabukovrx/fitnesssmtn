@@ -226,6 +226,9 @@ function duelLive(me, b, now) {
   if (d.status !== 'active') return { now, st: d.status === 'done' ? 'done' : 'gone', my: Math.round(isA ? d.sa : d.sb), his: Math.round(isA ? d.sb : d.sa), win };
   let L = LIVE.get(d.id); if (!L) { L = { t: {}, n: {}, go: 0, end: 0 }; LIVE.set(d.id, L); }
   const fresh = (id) => now - (L.t[id] || 0) < 4000;
+  if (!L.pose) L.pose = {};
+  if (Array.isArray(b.pose) && b.pose.length <= 64) L.pose[me.id] = { p: b.pose.map((v) => Math.round(Number(v) || 0)), t: now }; // схема движений, если игрок согласился её показывать
+  else if (b.pose === 0) delete L.pose[me.id];
   if (!L.go) {
     if (b.ready && !(isA ? d.da : d.db)) L.t[me.id] = now; else delete L.t[me.id];
     if (fresh(d.a) && fresh(d.b)) { L.go = now + 5000; L.end = L.go + win * 1000; }
@@ -237,7 +240,7 @@ function duelLive(me, b, now) {
     const cur = dq.get.get(d.id); if (cur.da && cur.db) { duelSettle(cur, now); LIVE.delete(d.id); }
   }
   const e = dq.get.get(d.id);
-  return { now, st: e.status === 'done' ? 'done' : !L.go ? 'wait' : now < L.go ? 'count' : 'run', go: L.go, end: L.end, win, oppReady: fresh(opp), my: e.status === 'done' ? Math.round(isA ? e.sa : e.sb) : L.n[me.id] || 0, his: e.status === 'done' ? Math.round(isA ? e.sb : e.sa) : L.n[opp] || 0 };
+  return { now, st: e.status === 'done' ? 'done' : !L.go ? 'wait' : now < L.go ? 'count' : 'run', go: L.go, end: L.end, win, oppReady: fresh(opp), my: e.status === 'done' ? Math.round(isA ? e.sa : e.sb) : L.n[me.id] || 0, his: e.status === 'done' ? Math.round(isA ? e.sb : e.sa) : L.n[opp] || 0, hp: L.pose[opp] && now - L.pose[opp].t < 2500 ? L.pose[opp].p : null };
 }
 function duelApi(me, req, res, p, b) {
   const now = Date.now();
