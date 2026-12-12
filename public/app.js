@@ -10,7 +10,11 @@ const UID = TGU ? TGU.id : DEVU ? DEVU.split(':')[0] : 'local';
 const KEY = 'kuznya.v1.' + UID;
 let ME = null, online = false, BOT = '';
 try { ME = JSON.parse(localStorage.getItem(KEY + '.me') || 'null'); } catch (e) {}
-const isOwner = () => !!(ME && ME.owner);
+// Владелец может посмотреть приложение глазами обычного участника
+let asUser = false; try { asUser = localStorage.getItem(KEY + '.asuser') === '1'; } catch (e) {}
+const realOwner = () => !!(ME && ME.owner);
+const isOwner = () => realOwner() && !asUser;
+function viewChip() { let el = document.getElementById('asUser'); const on = realOwner() && asUser; if (on && !el) { el = document.createElement('button'); el.id = 'asUser'; el.dataset.a = 'view-as'; el.textContent = 'Вид участника · вернуться'; document.body.appendChild(el); } if (el) el.hidden = !on; }
 const authHead = () => { const h = {}; if (tg && tg.initData) h['x-init-data'] = tg.initData; if (DEVU) { h['x-dev-user'] = encodeURIComponent(DEVU); const rf = new URLSearchParams(location.search).get('ref'); if (rf) h['x-dev-ref'] = rf; } return h; };
 async function api(path, opt = {}) {
   const h = Object.assign({ 'content-type': 'application/json' }, authHead());
@@ -583,7 +587,7 @@ function viewHero() {
     partsTray() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '<div class="toggle"><span>Обучение</span><button class="link" data-a="tour-start">Пройти заново</button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '' + (realOwner() ? '<div class="toggle"><span>Смотреть приложение как</span><div class="ch-sex vw" role="group" aria-label="Режим просмотра"><button data-a="view-as" data-v="0" aria-pressed="' + !asUser + '">Владелец</button><button data-a="view-as" data-v="1" aria-pressed="' + asUser + '">Участник</button></div></div>' : '') + '<div class="toggle"><span>Обучение</span><button class="link" data-a="tour-start">Пройти заново</button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
@@ -934,6 +938,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
   else if (a === 'tour-next') { if (TOUR_STEPS[TOUR.i].last || TOUR.i >= TOUR_STEPS.length - 1) tourEnd(); else { TOUR.i++; tourShow(); } }
   else if (a === 'tour-skip') tourEnd();
+  else if (a === 'view-as') { if (!realOwner()) return; asUser = b.dataset.v == null ? false : b.dataset.v === '1'; try { localStorage.setItem(KEY + '.asuser', asUser ? '1' : '0'); } catch (e) {} RB.data = null; ADMIN = null; STATS.d = null; viewChip(); render(); toast(asUser ? 'Вид участника' : 'Вид владельца', asUser ? 'Так приложение видят остальные' : 'Вернулись все твои разделы'); }
   else if (a === 'tour-start') tourStart();
   else if (a === 'tg-music') { S.set.music = !musOn(); save(); if (musOn()) musPlay(0); else { musStop(); render(); } }
   else if (a === 'mus-next') musPlay(1);
@@ -972,7 +977,7 @@ async function boot() {
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
   if (online && !ME.solo && musOn() && MUS.tracks === null) musLoad();
-  track('open');
+  track('open'); viewChip();
   if (S.profile && S.set.tour === 0 && !$('#onb')) tourStart();
 }
 boot(); startDemos();
