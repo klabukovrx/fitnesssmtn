@@ -431,6 +431,16 @@ function bodyFx(zone) {
     m('legs', 'M58 196q20 6 38 2l-8 62-12 54H66zM142 196q-20 6-38 2l8 62 12 54h10z') +
     '</svg>';
 }
+// Банк данных: блок на упражнение, точки заполняются по мере накопленных повторений
+function dataBank() {
+  const TH = [50, 100, 250, 500, 1000, 2500, 5000, 10000], p = S.profile || {};
+  const blocks = Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id, i) => {
+    const tot = Math.floor(S.totals[id] || 0), lv = TH.findIndex((t) => tot < t), L = lv < 0 ? TH.length : lv, next = TH[Math.min(L, TH.length - 1)], cols = 12, rows = 3 + Math.min(4, L), n = cols * rows, on = Math.min(n, Math.round(tot / next * n)), w = cols * 6 + 6, h = rows * 6 + 6;
+    let dots = ''; for (let k = 0; k < n; k++) { const cx = 6 + (k % cols) * 6, cy = 6 + Math.floor(k / cols) * 6; dots += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (k < on ? 1.5 : 1.1) + '" fill="' + (k < on ? '#F2F2EE' : '#2A34FF') + '"/>'; }
+    const tdy = Math.floor(today().reps[id] || 0);
+    return '<button class="db" data-a="how" data-ex="' + id + '" aria-label="' + esc(EX[id].name) + ': ' + tot + '"><span class="db-m"><svg viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true"><rect x="1.5" y="1.5" width="' + (w - 3) + '" height="' + (h - 3) + '" fill="none" stroke="#F2F2EE" stroke-width="1.6" stroke-dasharray="0.1 3" stroke-linecap="round"/>' + dots + '</svg><span class="db-bar"><b>' + id[0].toUpperCase() + L + '</b>' + (tdy ? '<i></i>' : '') + '</span></span><span class="db-n">' + esc(EX[id].name) + '</span><span class="db-v">' + fmtN(tot) + (EX[id].hold ? ' с' : '') + ' / ' + fmtN(next) + '</span></button>'; }).join('');
+  return '<div class="dbank"><span class="eyebrow">Банк данных</span><div class="db-grid">' + blocks + '</div></div>';
+}
 function viewHero() {
   const d = Object.keys(S.days).length, L = lvlOf(S.xp), li = lvlInfo(S.xp), p = S.profile || {};
   const stat = (name, val, pct, inner) => '<div class="st' + (inner ? ' in' : '') + '"><span>' + name + '</span><b>' + val + '</b><i><u style="width:' + clamp(pct, 3, 100) + '%"></u></i></div>';
@@ -443,6 +453,7 @@ function viewHero() {
     '<div class="ch-body">' + bodyFx() + '<div class="ch-stats">' + grp + misc + '</div></div>' +
     '<div class="ch-bars"><div class="ch-xp"><i style="width:' + clamp(li.pct, 2, 100) + '%"></i></div><div class="ch-line"></div><div class="row between small"><span>Уровень ' + L + ' · ' + fmtN(S.xp) + ' XP</span><span>до следующего: ' + fmtN(li.left) + '</span></div></div>' +
     '<div class="ch-h">Снаряжение</div><div class="slots">' + slot('Гиря', p.kb ? p.kb + ' кг' : '', 'bell') + slot('Серия', S.streak.n ? S.streak.n + ' дн.' : '', 'flame') + slot('Друзья', ME && ME.invited ? String(ME.invited) : '', 'team') + slot('Лига', best < 99 ? best + ' место' : '', 'crown') + '</div></div>' +
+    dataBank() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
     '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
