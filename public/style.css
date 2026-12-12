@@ -838,3 +838,11 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 @keyframes enRise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
 @keyframes enTabs{from{transform:translateY(110%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){#splash.out{animation:none;opacity:0;transition:opacity .2s}body.enter #app>*,body.enter #tabs{animation:none}.sp-name{animation:none;opacity:1}.sp-bar::after{animation:none}}
+
+/* Полоска владельца: онлайн и посещения */
+.obar{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 10px;padding:9px 12px;background:rgba(9,8,52,.8);border:1px solid var(--fire);color:#fff;font:500 12.5px/1.2 var(--mono);text-align:left;flex-wrap:wrap}
+.obar b{color:var(--fire)}
+.obar em{font-style:normal;margin-left:auto;color:var(--fire);text-transform:uppercase;letter-spacing:.05em;font-size:11px}
+.obar-dot{width:8px;height:8px;border-radius:50%!important;background:#5A5E78;flex:none}
+.obar-dot.on{background:var(--good);box-shadow:0 0 6px var(--good)}
+#funnel{scroll-margin-top:12px}

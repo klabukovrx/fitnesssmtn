@@ -338,7 +338,7 @@ function codex() {
 function viewToday() {
   const p = S.profile, prog = buildProgram(p), w = prog.week[wdIdx()], d = today(), b = boss(), qs = quests();
   const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
-  return hud() + streakCard() +
+  return ownerBar() + hud() + streakCard() +
     '<div class="card contract"><h2 class="c-title">' + esc(w.name) + ' <span class="c-count">[' + (d.done ? w.items.length : w.items.filter((it) => (d.reps[it.ex] || 0) >= it.n).length) + '/' + w.items.length + ']</span></h2>' +
     '<span class="stripe-tag">' + (d.done ? 'Выполнен' : w.rest ? 'День отдыха' : prog.deload ? 'Разгрузка' : 'Приоритетный') + '</span>' +
     '<canvas class="banner-art" data-banner="' + w.items.map((it) => it.ex).join(',') + '" data-tone="' + (w.rest ? 'cyan' : 'red') + '" role="img" aria-label="Иллюстрация контракта"></canvas>' +
@@ -412,9 +412,15 @@ function viewRank() {
 let ADMIN = null;
 // Воронка и активность участников — видит только владелец
 const STATS = { d: null, loading: false, open: 0, acts: {}, t: 0 };
-function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if (tab === 'rank' && !run) render(); }); }
+function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0) render(); }); }
 const ago = (t, now) => { if (!t) return 'ещё не заходил'; const m = Math.floor((now - t) / 60000); return m < 3 ? 'сейчас в сети' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : m < 2880 ? 'вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
 const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k; };
+// Полоска владельца наверху экрана «Сегодня»: сколько людей в сети и за день, нажатие открывает воронку
+function ownerBar() {
+  if (!isOwner() || (ME && ME.solo)) return '';
+  const d = STATS.d; if (!d) loadStats(); else if (Date.now() - STATS.t > 60000) loadStats();
+  return '<button class="obar" data-a="st-open"><span class="obar-dot' + (d && d.online ? ' on' : '') + '"></span><span>В сети: <b>' + (d ? d.online : '…') + '</b></span><span>Сегодня: <b>' + (d ? d.today : '…') + '</b></span><span>Всего: <b>' + (d ? d.total : '…') + '</b></span><em>Воронка →</em></button>';
+}
 function statsCard() {
   if (!online || !isOwner() || (ME && ME.solo)) return '';
   const d = STATS.d; if (!d) { loadStats(); return '<div class="card"><span class="eyebrow">Воронка (видно только владельцу)</span><p class="small muted" style="margin:8px 0 0">Загружаю…</p></div>'; }
@@ -423,7 +429,7 @@ function statsCard() {
   const users = d.users.map((u) => { const op = STATS.open === u.id, acts = STATS.acts[u.id], lk = u.last.split('|');
     return '<div class="fu' + (u.on ? ' on' : '') + '"><button class="fu-h" data-a="st-user" data-id="' + u.id + '" aria-expanded="' + op + '"><span class="fu-dot"></span><span class="fu-n"><b>' + esc(u.name) + '</b><small>' + ago(u.seen, d.now) + (u.last ? ' · ' + esc(actText(lk[0], lk[1] || '')) : '') + '</small></span><span class="fu-r">' + (u.today ? u.today + ' повт.' : '—') + '</span></button>' +
       (op ? '<div class="fu-b"><p class="small muted" style="margin:0 0 6px">Пришёл: ' + new Date(u.created).toLocaleDateString('ru-RU') + ' · заходил дней: ' + u.vis + ' · дней с камерой: ' + u.days + ' · серия: ' + u.streak + ' · очки: ' + fmtN(u.xp) + '</p>' + (!acts ? '<p class="small muted" style="margin:0">Загружаю…</p>' : acts.length ? acts.map((a) => '<div class="fu-a"><span>' + (statDayOf(a.t) === statDayOf(d.now) ? hm(a.t) : new Date(a.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' ' + hm(a.t)) + '</span>' + esc(actText(a.kind, a.info)) + '</div>').join('') : '<p class="small muted" style="margin:0">Действий пока не записано.</p>') + '</div>' : '') + '</div>'; }).join('');
-  return '<div class="card"><div class="row between"><span class="eyebrow">Воронка (видно только владельцу)</span><button class="link" data-a="st-refresh">Обновить</button></div>' +
+  return '<div class="card" id="funnel"><div class="row between"><span class="eyebrow">Воронка (видно только владельцу)</span><button class="link" data-a="st-refresh">Обновить</button></div>' +
     '<div class="kv st-kv"><div><b>' + d.online + '</b><span>сейчас в сети</span></div><div><b>' + d.today + '</b><span>заходили сегодня</span></div><div><b>' + d.yesterday + '</b><span>вчера</span></div><div><b>' + d.trained + '</b><span>занимались сегодня</span></div><div><b>' + d.fresh + '</b><span>новых сегодня</span></div><div><b>' + d.total + '</b><span>всего участников</span></div></div>' +
     '<div class="fns">' + fun + '</div><span class="eyebrow" style="display:block;margin-top:14px">Участники: кто что делает</span>' + users + '<p class="small muted" style="margin:10px 0 0">Сутки считаются по московскому времени. «В сети» — был активен в последние две минуты. Лента действий пишется с этого обновления и хранится 60 дней.</p></div>';
 }
@@ -510,7 +516,7 @@ function tourShow() {
   clearInterval(TOUR.t); TOUR.t = setInterval(tourPlace, 400);
 }
 function tourStart() { if (run || !S.profile) return; TOUR.i = 0; tourShow(); }
-function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); if (el) el.remove(); S.set.tour = 1; save(); window.scrollTo(0, 0); }
+function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); if (el) el.remove(); S.set.tour = 1; save(); if (!run) render(); window.scrollTo(0, 0); }
 // Фоновая музыка владельца: свои файлы загружаются на сервер и играют по кругу
 const musOn = () => S.set.music !== false; // включена, пока человек сам не выключит
 const MUS = { tracks: null, loading: false, i: 0, audio: null, url: null, busy: '', err: '' };
@@ -947,6 +953,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'edit') { F = null; $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); window.scrollTo(0, 0); }
   else if (a === 'cancel-edit') { F = null; render(); }
   else if (a === 'rb-per') { RB.period = b.dataset.v; RB.data = null; render(); }
+  else if (a === 'st-open') { tab = 'rank'; render(); const go = () => { const el = $('#funnel'); if (el) el.scrollIntoView({ block: 'start' }); }; setTimeout(go, 60); setTimeout(go, 700); }
   else if (a === 'st-refresh') { STATS.acts = {}; loadStats(true); if (STATS.open) api('/api/admin/user?id=' + STATS.open).then((r) => { STATS.acts[STATS.open] = r.acts || []; render(); }).catch(() => {}); }
   else if (a === 'st-user') { const id = +b.dataset.id; STATS.open = STATS.open === id ? 0 : id; render(); if (STATS.open && !STATS.acts[id]) api('/api/admin/user?id=' + id).then((r) => { STATS.acts[id] = r.acts || []; render(); }).catch(() => { STATS.acts[id] = []; render(); }); }
   else if (a === 'hide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: true } }).then(() => { RB.data = null; ADMIN = null; render(); }).catch(() => {}); }
