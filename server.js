@@ -27,7 +27,19 @@ CREATE INDEX IF NOT EXISTS points_day ON points (day);
 `);
 for (const col of ['referred_by INTEGER', 'ref_rewarded INTEGER NOT NULL DEFAULT 0']) { try { db.exec('ALTER TABLE users ADD COLUMN ' + col); } catch (e) {} }
 db.exec('CREATE TABLE IF NOT EXISTS gifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, xp INTEGER NOT NULL, text TEXT NOT NULL)');
+for (const col of ['tz INTEGER', 'tz_t INTEGER NOT NULL DEFAULT 0', 'last_t INTEGER NOT NULL DEFAULT 0', 'flags INTEGER NOT NULL DEFAULT 0', "flag_note TEXT NOT NULL DEFAULT ''"]) { try { db.exec('ALTER TABLE users ADD COLUMN ' + col); } catch (e) {} }
+db.exec('CREATE TABLE IF NOT EXISTS claims (user_id INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (user_id, key))');
 const q = {
+  claim: db.prepare('INSERT OR IGNORE INTO claims (user_id, key) VALUES (?, ?)'),
+  claimCount: db.prepare('SELECT COUNT(*) n FROM claims WHERE user_id = ? AND key LIKE ?'),
+  delClaims: db.prepare('DELETE FROM claims WHERE user_id = ?'),
+  setTz: db.prepare('UPDATE users SET tz = ?, tz_t = ? WHERE id = ?'),
+  setLast: db.prepare('UPDATE users SET last_t = ? WHERE id = ?'),
+  flag: db.prepare('UPDATE users SET flags = flags + 1, flag_note = ? WHERE id = ?'),
+  dayReps: db.prepare('SELECT amount FROM reps WHERE user_id = ? AND day = ? AND ex = ?'),
+  rangePts: db.prepare('SELECT COALESCE(SUM(xp), 0) n FROM points WHERE user_id = ? AND day BETWEEN ? AND ?'),
+  activeDays: db.prepare('SELECT COUNT(*) n FROM (SELECT day FROM reps WHERE user_id = ? GROUP BY day HAVING SUM(amount) >= 20)'),
+  adminList: db.prepare('SELECT id, name, xp, streak, flags, flag_note, hidden FROM users WHERE flags > 0 OR hidden = 1 ORDER BY hidden DESC, flags DESC LIMIT 50'),
   setRef: db.prepare('UPDATE users SET referred_by = ? WHERE id = ?'),
   refDone: db.prepare('UPDATE users SET ref_rewarded = 1 WHERE id = ?'),
   invited: db.prepare('SELECT COUNT(*) n FROM users WHERE referred_by = ? AND ref_rewarded = 1'),
@@ -43,17 +55,38 @@ const q = {
   addReps: db.prepare('INSERT INTO reps (user_id, day, ex, amount) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, day, ex) DO UPDATE SET amount = amount + excluded.amount'),
   addPts: db.prepare('INSERT INTO points (user_id, day, xp) VALUES (?, ?, ?) ON CONFLICT (user_id, day) DO UPDATE SET xp = xp + excluded.xp'),
   dayPts: db.prepare('SELECT xp FROM points WHERE user_id = ? AND day = ?'),
-  bump: db.prepare('UPDATE users SET xp = xp + ?, streak = ?, streak_best = MAX(streak_best, ?), streak_last = ? WHERE id = ?'),
+  addXp: db.prepare('UPDATE users SET xp = xp + ? WHERE id = ?'),
+  setStreak: db.prepare('UPDATE users SET streak = ?, streak_best = MAX(streak_best, ?), streak_last = ? WHERE id = ?'),
   hide: db.prepare('UPDATE users SET hidden = ? WHERE id = ? AND is_owner = 0'),
   reset: db.prepare('UPDATE users SET xp = 0, streak = 0, streak_best = 0, streak_last = \'\', state = NULL, state_t = 0 WHERE id = ?'),
   delReps: db.prepare('DELETE FROM reps WHERE user_id = ?'), delPts: db.prepare('DELETE FROM points WHERE user_id = ?'),
 };
 
-const EXERCISES = ['squat', 'goblet', 'pushup', 'swing', 'deadlift', 'lunge', 'bridge', 'press', 'row', 'plank', 'sideplank', 'vacuum', 'deadbug', 'birddog', 'tgu'];
-const BOARD_EX = { squat: ['squat', 'goblet'], plank: ['plank', 'sideplank'] };
+// В рейтинг идут только упражнения, которые считает камера. Очки за единицу назначает сервер; вес гири на них не влияет.
+// pts: очки за повтор (за секунду в планке), min: минимум секунд на один повтор, set и day: потолки на подход и на день.
+const RULES = {
+  squat: { pts: 2, min: .7, set: 150, day: 800 }, goblet: { pts: 2, min: .8, set: 100, day: 600 }, pushup: { pts: 3, min: .5, set: 120, day: 600 },
+  swing: { pts: 3, min: .9, set: 150, day: 800 }, deadlift: { pts: 3, min: .9, set: 100, day: 500 }, lunge: { pts: 3, min: .8, set: 100, day: 500 },
+  bridge: { pts: 2, min: .7, set: 150, day: 600 }, press: { pts: 3, min: .8, set: 80, day: 400 }, row: { pts: 3, min: .7, set: 100, day: 500 },
+  plank: { pts: .5, min: 1, set: 600, day: 1800 },
+};
+const EXERCISES = Object.keys(RULES);
+const BOARD_EX = { squat: ['squat', 'goblet'] };
+const DAY_CAP = 4000; // очков рейтинга в день
+const MILE = { 3: 50, 7: 150, 14: 300, 30: 700, 60: 1500, 100: 3000 };
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const dayShift = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const nearToday = (day) => DAY_RE.test(day) && Math.abs(new Date(day + 'T12:00:00Z') - Date.now()) < 2 * 864e5;
+const mondayOf = (day) => { const d = new Date(day + 'T12:00:00Z'); return dayShift(day, -((d.getUTCDay() + 6) % 7)); };
+// День определяет сервер по своим часам и часовому поясу пользователя. Пояс можно менять не чаще раза в трое суток.
+function userDay(u, tzMin, t) {
+  if (Number.isFinite(tzMin)) { tzMin = Math.max(-720, Math.min(840, Math.round(tzMin))); if (u.tz == null || (tzMin !== u.tz && Date.now() - u.tz_t > 3 * 864e5)) { q.setTz.run(tzMin, Date.now(), u.id); u.tz = tzMin; u.tz_t = Date.now(); } }
+  return new Date(t + (u.tz || 0) * 60000).toISOString().slice(0, 10);
+}
+function addPoints(id, day, pts) {
+  const had = (q.dayPts.get(id, day) || { xp: 0 }).xp; pts = Math.max(0, Math.min(Math.round(pts), DAY_CAP - had));
+  if (pts > 0) { q.addPts.run(id, day, pts); q.addXp.run(pts, id); }
+  return pts;
+}
 
 let BOT_NAME = '';
 if (BOT_TOKEN) fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/getMe').then((r) => r.json()).then((j) => { if (j.ok) BOT_NAME = j.result.username; }).catch(() => {});
@@ -132,24 +165,41 @@ async function api(req, res, url) {
   }
   if (p === '/api/log' && req.method === 'POST') {
     const b = await body(req);
-    const items = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
+    const items = Array.isArray(b.items) ? b.items.slice(0, 50) : [], now = Date.now();
     for (const it of items) {
-      const id = String(it.id || '').slice(0, 40), day = String(it.day || ''), ex = String(it.ex || '');
-      let amount = Math.floor(Number(it.amount) || 0), xp = Math.floor(Number(it.xp) || 0);
-      if (!id || !nearToday(day) || amount < 0 || xp < 0) continue;
-      if (q.seen.run(me.id + ':' + id, Date.now()).changes === 0) continue; // повтор отправки
-      amount = Math.min(amount, 600); xp = Math.min(xp, amount * 12 + 3000); // грубая защита от накрутки
-      const had = (q.dayPts.get(me.id, day) || { xp: 0 }).xp; xp = Math.max(0, Math.min(xp, 6000 - had));
-      if (EXERCISES.includes(ex) && amount > 0) q.addReps.run(me.id, day, ex, amount);
-      if (xp > 0) {
-        q.addPts.run(me.id, day, xp);
-        const u = q.user.get(me.id);
-        if (u.referred_by && !u.ref_rewarded) { // друг сделал первый подход: награда обоим
-          q.refDone.run(u.id); q.gift.run(u.referred_by, 200, 'Друг ' + u.name + ' начал тренироваться'); q.gift.run(u.id, 100, 'Бонус за вход по приглашению');
+      const id = String(it.id || '').slice(0, 40); if (!id) continue;
+      if (q.seen.run(me.id + ':' + id, now).changes === 0) continue; // повтор отправки
+      const u = q.user.get(me.id);
+      // время события: часы телефона принимаются только между прошлым событием и текущим моментом сервера
+      let t = Number(it.t) || now; t = Math.max(u.last_t || 0, Math.min(t, now)); if (now - t > 36 * 3600e3) t = now;
+      const day = userDay(u, Number(b.tz), t), ex = String(it.ex || ''), kind = String(it.kind || '');
+      const rule = RULES[ex];
+      if (rule && it.cam === 1) {
+        const asked = Math.floor(Number(it.amount) || 0); if (asked <= 0) continue;
+        let ok = Math.min(asked, rule.set), why = ok < asked ? 'слишком длинный подход: ' + ex + ' ' + asked : '';
+        if (u.last_t) { const byTime = Math.floor(((t - u.last_t) / 1000 + 5) / rule.min); if (byTime < ok) { ok = Math.max(0, byTime); why = 'темп быстрее возможного: ' + ex + ' ' + asked; } }
+        const had = (q.dayReps.get(u.id, day, ex) || { amount: 0 }).amount;
+        if (had + ok > rule.day) { ok = Math.max(0, rule.day - had); why = 'дневной потолок: ' + ex; }
+        if (why) q.flag.run((day + ' ' + why).slice(0, 120), u.id);
+        q.setLast.run(t, u.id);
+        if (ok <= 0) continue;
+        q.addReps.run(u.id, day, ex, ok);
+        if (addPoints(u.id, day, ok * rule.pts) === 0) q.flag.run(day + ' дневной потолок очков', u.id);
+        if (day > u.streak_last) { // ударный режим считает сервер и только по подходам с камерой
+          const streak = u.streak_last === dayShift(day, -1) ? u.streak + 1 : 1;
+          q.setStreak.run(streak, streak, day, u.id);
+          if (MILE[streak] && q.claim.run(u.id, 'mile:' + streak + ':' + day).changes) addPoints(u.id, day, MILE[streak]);
         }
-        let streak = u.streak, last = u.streak_last;
-        if (day > last) { streak = last === dayShift(day, -1) ? streak + 1 : 1; last = day; }
-        q.bump.run(xp, streak, streak, last, me.id);
+        if (u.referred_by && !u.ref_rewarded && q.activeDays.get(u.id).n >= 2) { // друг тренировался с камерой в два разных дня
+          q.refDone.run(u.id); q.gift.run(u.referred_by, 200, 'Друг ' + u.name + ' втянулся в тренировки'); q.gift.run(u.id, 100, 'Бонус за вход по приглашению');
+          addPoints(u.referred_by, userDay(q.user.get(u.referred_by), NaN, now), 200); addPoints(u.id, day, 100);
+        }
+      } else if (kind) { // бонусы: каждый не чаще положенного и только при настоящей активности с камерой
+        const dayPts = (q.dayPts.get(u.id, day) || { xp: 0 }).xp, wk = mondayOf(day);
+        if (kind === 'quest' && dayPts >= 20 && q.claimCount.get(u.id, 'quest:' + day + ':%').n < 3 && q.claim.run(u.id, 'quest:' + day + ':' + String(it.q || '').slice(0, 20)).changes) addPoints(u.id, day, 40);
+        else if (kind === 'done' && dayPts >= 60 && q.claim.run(u.id, 'done:' + day).changes) addPoints(u.id, day, 100);
+        else if (kind === 'boss' && q.rangePts.get(u.id, wk, day).n >= 500 && q.claim.run(u.id, 'boss:' + wk).changes) addPoints(u.id, day, 150);
+        else if (kind === 'league') { const lw = dayShift(wk, -7), r = board(u, 'xp', lw, dayShift(lw, 6)).me; if (r && r.rank <= 3 && q.claim.run(u.id, 'league:' + lw).changes) addPoints(u.id, day, [300, 200, 100][r.rank - 1]); }
       }
     }
     return send(res, 200, { ok: true, me: pub(q.user.get(me.id)), gifts: takeGifts() });
@@ -159,11 +209,15 @@ async function api(req, res, url) {
     if (!(ex === 'xp' || ex === 'streak' || EXERCISES.includes(ex)) || !DAY_RE.test(to) || (from && !DAY_RE.test(from))) return send(res, 400, { error: 'params' });
     return send(res, 200, board(me, ex, from, to));
   }
-  if (p === '/api/reset' && req.method === 'POST') { q.reset.run(me.id); q.delReps.run(me.id); q.delPts.run(me.id); return send(res, 200, { ok: true }); }
+  if (p === '/api/reset' && req.method === 'POST') { q.reset.run(me.id); q.delReps.run(me.id); q.delPts.run(me.id); q.delClaims.run(me.id); return send(res, 200, { ok: true }); }
   if (p === '/api/admin/hide' && req.method === 'POST') {
     if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
+  }
+  if (p === '/api/admin/users' && req.method === 'GET') {
+    if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
+    return send(res, 200, { users: q.adminList.all().map((u) => ({ id: u.id, name: u.name, xp: u.xp, streak: u.streak, flags: u.flags, note: u.flag_note, hidden: !!u.hidden })) });
   }
   return send(res, 404, { error: 'not_found' });
 }

@@ -23,11 +23,11 @@ async function api(path, opt = {}) {
 let outbox = []; try { outbox = JSON.parse(localStorage.getItem(KEY + '.out') || '[]'); } catch (e) {}
 let sending = false;
 const outSave = () => { try { localStorage.setItem(KEY + '.out', JSON.stringify(outbox.slice(-300))); } catch (e) {} };
-function logEvent(ex, amount, xp) { outbox.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), day: dayKey(), ex, amount: Math.floor(amount || 0), xp: Math.round(xp || 0) }); outSave(); flush(); }
+function logEvent(ev) { outbox.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), t: Date.now() }, ev)); outSave(); flush(); }
 async function flush() {
   if (sending || !online || !outbox.length) return;
   sending = true; const batch = outbox.slice(0, 50);
-  try { const r = await api('/api/log', { method: 'POST', body: { items: batch } }); outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); if (r.me) setMe(r.me); takeGifts(r.gifts); }
+  try { const r = await api('/api/log', { method: 'POST', body: { items: batch, tz: -new Date().getTimezoneOffset() } }); outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); if (r.me) setMe(r.me); takeGifts(r.gifts); }
   catch (e) { if (e.status && e.status < 500 && e.status !== 401) { outbox = outbox.filter((x) => batch.indexOf(x) < 0); outSave(); } }
   sending = false; if (outbox.length && online) setTimeout(flush, 3000);
 }
@@ -41,7 +41,7 @@ function share(text) {
   if (navigator.share) navigator.share({ text: text + ' ' + link }).catch(() => {}); else window.open(u, '_blank');
 }
 const INVITE_TEXT = 'Заходи в Кузню: камера сама считает повторения, есть рейтинг и ударный режим. По моей ссылке получишь +100 XP на старте.';
-const inviteCard = () => (online ? '<div class="card"><span class="eyebrow">Друзья</span><p class="small" style="margin:6px 0 10px">Позови друга по своей ссылке. Когда он сделает первый подход, ты получишь 200 XP, а он 100 XP.' + (ME && ME.invited ? ' Уже пришло по твоей ссылке: ' + ME.invited + '.' : '') + '</p><button class="btn fire block" data-a="invite">Пригласить друга</button></div>' : '');
+const inviteCard = () => (online ? '<div class="card"><span class="eyebrow">Друзья</span><p class="small" style="margin:6px 0 10px">Позови друга по своей ссылке. Когда он потренируется с камерой в два разных дня, ты получишь 200 XP, а он 100 XP.' + (ME && ME.invited ? ' Уже пришло по твоей ссылке: ' + ME.invited + '.' : '') + '</p><button class="btn fire block" data-a="invite">Пригласить друга</button></div>' : '');
 function setMe(m) { ME = m; try { localStorage.setItem(KEY + '.me', JSON.stringify(m)); } catch (e) {} }
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -174,16 +174,15 @@ function haptic(kind) { try { if (!tg || !tg.HapticFeedback) return; if (kind ==
 
 // Начислить опыт и пройти по всем последствиям: серия, уровень, задания, босс, достижения.
 const MILE = { 3: 50, 7: 150, 14: 300, 30: 700, 60: 1500, 100: 3000 };
-function grant(xp, why, ex, amount) {
+function grant(xp, why) {
   const before = lvlOf(S.xp), d = today();
-  logEvent(ex || '_bonus', amount || 0, xp);
   S.xp += xp; d.xp += xp;
   const k = dayKey();
   if (S.streak.last !== k) { S.streak.n = S.streak.last === dayKey(Date.now() - 864e5) ? S.streak.n + 1 : 1; S.streak.last = k; S.streak.best = Math.max(S.streak.best, S.streak.n); if (S.streak.n > 1) toast('Ударный режим: ' + S.streak.n + ' дн. подряд', 'Бонус к опыту +' + streakPct() + '%'); if (MILE[S.streak.n]) { const m = MILE[S.streak.n]; toast('Награда за ' + S.streak.n + ' дней подряд', '+' + m + ' XP'); grant(m, 'bonus'); } }
   const after = lvlOf(S.xp); if (after > before) { toast('Уровень ' + after + '!', rankOf(after)); fanfare(); }
   if (why !== 'bonus') {
-    quests().forEach((q) => { if (q.have >= q.need && d.q.indexOf(q.id) < 0) { d.q.push(q.id); toast('Задание выполнено', q.text + ' · +40 XP'); grant(40, 'bonus'); } });
-    const b = boss(); if (!b.dead && b.dmg >= b.hp) { S.boss[b.wk] = 1; toast(b.name + ' повержен!', '+150 XP'); grant(150, 'bonus'); }
+    quests().forEach((q) => { if (q.have >= q.need && d.q.indexOf(q.id) < 0) { d.q.push(q.id); toast('Задание выполнено', q.text + ' · +40 XP'); logEvent({ kind: 'quest', q: q.id }); grant(40, 'bonus'); } });
+    const b = boss(); if (!b.dead && b.dmg >= b.hp) { S.boss[b.wk] = 1; toast(b.name + ' повержен!', '+150 XP'); logEvent({ kind: 'boss' }); grant(150, 'bonus'); }
   }
   ACH.forEach((a) => { if (!S.ach[a[0]] && a[3]()) { S.ach[a[0]] = Date.now(); toast('Достижение: ' + a[2]); } });
   save();
@@ -272,7 +271,7 @@ function streakCard() {
 }
 /* ---------- Рейтинг ---------- */
 const RB = { ex: 'xp', period: 'week', data: null, loading: false, err: '' };
-const RB_EX = [['xp', 'Очки'], ['streak', 'Ударный режим'], ['pushup', 'Отжимания'], ['squat', 'Приседания'], ['swing', 'Махи гирей'], ['lunge', 'Выпады'], ['bridge', 'Ягодичный мост'], ['press', 'Жим гири'], ['row', 'Тяга гири'], ['deadlift', 'Становая с гирей'], ['plank', 'Планка, секунды'], ['vacuum', 'Вакуум, секунды'], ['deadbug', 'Мёртвый жук'], ['birddog', 'Птица-собака'], ['tgu', 'Турецкий подъём']];
+const RB_EX = [['xp', 'Очки рейтинга'], ['streak', 'Ударный режим'], ['pushup', 'Отжимания'], ['squat', 'Приседания'], ['swing', 'Махи гирей'], ['lunge', 'Выпады'], ['bridge', 'Ягодичный мост'], ['press', 'Жим гири'], ['row', 'Тяга гири'], ['deadlift', 'Становая с гирей'], ['plank', 'Планка, секунды']];
 async function loadBoard() {
   if (!online) return;
   RB.loading = true; RB.err = '';
@@ -287,14 +286,22 @@ function viewRank() {
   const head = '<h2 style="font-size:28px">Рейтинг</h2>';
   if (!online) return head + '<div class="card"><p style="margin:0">' + (ME && ME.solo ? 'Сервер запущен без токена бота, поэтому профили и рейтинг выключены. Задай переменную BOT_TOKEN.' : 'Рейтинг работает только внутри Telegram и при наличии связи. Твои результаты сохранены и уйдут в зачёт при следующем входе.') + '</p></div>';
   const streak = RB.ex === 'streak', per = [['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц']].concat(RB.ex === 'xp' ? [['all', 'Всё время']] : []);
-  const d = RB.data, unitOf = streak ? ' дн.' : RB.ex === 'xp' ? ' XP' : '';
+  const d = RB.data, unitOf = streak ? ' дн.' : RB.ex === 'xp' ? ' очк.' : '';
   const rows = d ? d.top.map((r) => '<div class="brow' + (r.me ? ' me' : '') + '"><span class="rk">' + (r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank) + '</span><span class="nm">' + esc(r.name) + (r.me ? ' <span class="tag out">ты</span>' : '') + (isOwner() && !r.me ? ' <button class="link" style="padding:0;font-size:12px" data-a="hide" data-id="' + r.id + '">скрыть</button>' : '') + '</span><span class="num">' + fmtN(r.v) + unitOf + '</span></div>').join('') : '';
-  return head + '<p class="muted small" style="margin:-6px 0 0">Кто сколько сделал. Счёт идёт по твоим подходам и очкам.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
+  return head + '<p class="muted small" style="margin:-6px 0 0">В рейтинг идут только повторения, которые посчитала камера. Очки начисляет сервер: за повтор, без надбавки за вес гири. Ручной счёт остаётся в личном прогрессе.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
     '<div class="field"><select id="rb-ex" aria-label="Что сравниваем">' + RB_EX.map((x) => '<option value="' + x[0] + '"' + (x[0] === RB.ex ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
     '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? '<p class="muted">Загружаю…</p>' : rows || '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
     (d && d.me ? '<div class="small muted" style="text-align:center">Твоё место: ' + d.me.rank + ' из ' + d.total + '</div>' : d && d.total ? '<div class="small muted" style="text-align:center">Тебя пока нет в этом списке.</div>' : '') +
-    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard();
+    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам рейтинга за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard() + adminCard();
+}
+let ADMIN = null;
+function loadAdmin() { if (!online || !isOwner()) return; api('/api/admin/users').then((r) => { ADMIN = r.users || []; if (tab === 'rank' && !run) render(); }).catch(() => {}); }
+function adminCard() {
+  if (!online || !isOwner()) return '';
+  if (!ADMIN) { loadAdmin(); return ''; }
+  const rows = ADMIN.map((u) => '<div class="supp"><div class="row between wrap"><b>' + esc(u.name) + (u.hidden ? ' <span class="tag kb">скрыт</span>' : '') + '</b><button class="link" style="padding:0" data-a="' + (u.hidden ? 'unhide' : 'hide') + '" data-id="' + u.id + '">' + (u.hidden ? 'вернуть в рейтинг' : 'скрыть') + '</button></div><div class="small muted">Срабатываний защиты: ' + u.flags + (u.note ? '. Последнее: ' + esc(u.note) : '') + ' · ' + fmtN(u.xp) + ' очк.</div></div>').join('');
+  return '<div class="card"><span class="eyebrow">Проверка участников (видно только владельцу)</span>' + (rows || '<p class="small muted" style="margin:8px 0 0">Подозрительных нет. Сюда попадают те, у кого сработала проверка темпа или дневной потолок.</p>') + '</div>';
 }
 function viewGym() {
   const p = S.profile;
@@ -501,7 +508,7 @@ async function startRun(items, title, isPlan) {
 function cur() { return run.items[run.i]; }
 function beginSet() {
   const it = cur(), ex = EX[it.ex], auto = !!(ex.det && pose && stream);
-  run.c = newCounter(auto ? ex.det : null); run.setXp = 0; run.counting = false; run.hit = false; run.manualHold = false; run.lastAct = 0; run.shown = 0;
+  run.c = newCounter(auto ? ex.det : null); run.setXp = 0; run.counting = false; run.hit = false; run.manualHold = false; run.lastAct = 0; run.shown = 0; run.auto = auto; run.camHeld = null;
   $('#camTitle').textContent = ex.name; $('#camSub').textContent = 'Подход ' + run.s + ' из ' + it.sets + (run.items.length > 1 ? ' · упр. ' + (run.i + 1) + '/' + run.items.length : '');
   $('#camTarget').textContent = '/ ' + it.n + unit(it.ex); $('#camN').textContent = '0'; $('#camN').classList.remove('hit'); $('#camCombo').textContent = ''; $('#camXp').textContent = '+0 XP'; $('#camGauge').style.width = '0%'; setHint('');
   const plus = $('#camPlus'); plus.textContent = ex.hold ? (auto ? 'Таймер вручную' : 'Старт таймера') : '+1 вручную'; plus.hidden = false;
@@ -543,12 +550,16 @@ function tick() {
 function commitSet() {
   const it = cur(), ex = EX[it.ex], c = run.c, amount = ex.hold ? Math.floor(c.held) : c.n;
   run.counting = false; run.manualHold = false;
+  // В рейтинг уходит только то, что посчитала камера: ручные нажатия и ручной таймер остаются личным прогрессом.
+  const cam = !run.auto ? 0 : ex.hold ? Math.floor(run.camHeld == null ? c.held : run.camHeld) : Math.max(0, c.n - (c.man || 0));
+  run.lastCam = cam;
+  if (cam > 0) logEvent({ ex: it.ex, amount: cam, cam: 1 });
   if (amount > 0) {
     const d = today(), xp = Math.round(run.setXp + (amount >= it.n ? 15 : 0));
     d.reps[it.ex] = (d.reps[it.ex] || 0) + amount; S.totals[it.ex] = (S.totals[it.ex] || 0) + amount;
     if (ex.kb && !ex.hold) S.kg += amount * S.profile.kb;
     Object.keys(ex.g).forEach((g) => { S.groups[g] = (S.groups[g] || 0) + xp * ex.g[g]; });
-    run.xp += xp; run.reps += ex.hold ? 0 : amount; grant(xp, null, it.ex, amount);
+    run.xp += xp; run.reps += ex.hold ? 0 : amount; grant(xp);
   }
   return amount;
 }
@@ -559,7 +570,7 @@ function finishSet() {
   if (last) return finishRun(true);
   if (run.s < it.sets) run.s++; else { run.i++; run.s = 1; }
   const nx = cur(); let left = run.rest;
-  const show = () => showPanel('<span class="eyebrow">Отдых</span><div class="huge">' + left + '</div><p>' + (amount > 0 ? 'Подход засчитан: <b>' + amount + (ex.hold ? ' с' : '') + '</b>' + (amount >= it.n ? ' · цель взята, +15 XP' : '') : 'Подход пропущен') + '</p><p>Дальше: <b>' + esc(EX[nx.ex].name) + '</b>, подход ' + run.s + ' из ' + nx.sets + ', цель ' + nx.n + (EX[nx.ex].hold ? ' с' : '') + '</p><div class="col"><button class="btn fire" data-a="skip-rest">Я готов</button><button class="btn" data-a="more-rest">+20 секунд</button></div>');
+  const show = () => showPanel('<span class="eyebrow">Отдых</span><div class="huge">' + left + '</div><p>' + (amount > 0 ? 'Подход засчитан: <b>' + amount + (ex.hold ? ' с' : '') + '</b>' + (amount >= it.n ? ' · цель взята, +15 XP' : '') : 'Подход пропущен') + '</p>' + (online && amount > 0 ? '<p class="small">В рейтинг: <b>' + (run.lastCam || 0) + (ex.hold ? ' с' : '') + '</b>' + ((run.lastCam || 0) < amount ? ' (только то, что посчитала камера)' : '') + '</p>' : '') + '<p>Дальше: <b>' + esc(EX[nx.ex].name) + '</b>, подход ' + run.s + ' из ' + nx.sets + ', цель ' + nx.n + (EX[nx.ex].hold ? ' с' : '') + '</p><div class="col"><button class="btn fire" data-a="skip-rest">Я готов</button><button class="btn" data-a="more-rest">+20 секунд</button></div>');
   show(); clearInterval(run.cd);
   run.restAdd = (n) => { left += n; show(); };
   run.cd = setInterval(() => { left--; if (left <= 0) { clearInterval(run.cd); beginSet(); return; } if (left <= 3) beep(440, .06); show(); }, 1000);
@@ -568,7 +579,7 @@ function finishRun(complete) {
   if (!run) return;
   clearInterval(run.cd); clearInterval(tickT); run.counting = false;
   const r = run, before = S.xp;
-  if (complete && r.xp > 0) { S.sessions++; if (r.isPlan) today().done = 1; grant(r.isPlan ? 100 : 30, 'done'); r.xp += S.xp - before; }
+  if (complete && r.xp > 0) { S.sessions++; if (r.isPlan) today().done = 1; if (r.isPlan) logEvent({ kind: 'done' }); grant(r.isPlan ? 100 : 30, 'done'); r.xp += S.xp - before; }
   const li = lvlInfo(S.xp), mins = Math.max(1, Math.round((Date.now() - r.t0) / 6e4));
   if (r.xp <= 0) return closeCam();
   lastRun = { xp: r.xp, reps: r.reps, mins, title: r.title };
@@ -609,8 +620,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'cam-done') finishSet();
   else if (a === 'cam-plus') {
     if (!run || !run.counting) return; const ex = EX[cur().ex];
-    if (ex.hold) { run.manualHold = !run.manualHold; run.c.det = null; b.textContent = run.manualHold ? 'Пауза' : 'Старт таймера'; setHint(run.manualHold ? '' : 'Таймер на паузе'); }
-    else { const c = run.c, now = performance.now(); c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; onRep(); }
+    if (ex.hold) { if (run.camHeld == null) run.camHeld = run.c.held; run.manualHold = !run.manualHold; run.c.det = null; b.textContent = run.manualHold ? 'Пауза' : 'Старт таймера'; setHint(run.manualHold ? '' : 'Таймер на паузе'); }
+    else { const c = run.c, now = performance.now(); c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; c.man = (c.man || 0) + 1; onRep(); if (online && c.man === 1) setTimeout(() => setHint('Ручные нажатия не идут в рейтинг'), 60); }
   }
   else if (a === 'skip-rest') { clearInterval(run.cd); beginSet(); }
   else if (a === 'more-rest') run.restAdd(20);
@@ -622,7 +633,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'edit') { F = null; $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); window.scrollTo(0, 0); }
   else if (a === 'cancel-edit') { F = null; render(); }
   else if (a === 'rb-per') { RB.period = b.dataset.v; RB.data = null; render(); }
-  else if (a === 'hide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: true } }).then(() => { RB.data = null; render(); }).catch(() => {}); }
+  else if (a === 'hide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: true } }).then(() => { RB.data = null; ADMIN = null; render(); }).catch(() => {}); }
+  else if (a === 'unhide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: false } }).then(() => { RB.data = null; ADMIN = null; render(); }).catch(() => {}); }
   else if (a === 'invite') share(INVITE_TEXT);
   else if (a === 'share-rank') { const d = RB.data, nm = (RB_EX.find((x) => x[0] === RB.ex) || [])[1] || '', per = { day: 'за сегодня', week: 'за неделю', month: 'за месяц', all: 'за всё время' }[RB.period]; if (d && d.me) share('Я на ' + d.me.rank + ' месте из ' + d.total + ' в Кузне. ' + nm + (RB.ex === 'streak' ? ': ' + d.me.v + ' дн. подряд' : ' ' + per + ': ' + fmtN(d.me.v)) + '. Попробуй обогнать.'); }
   else if (a === 'share-hero') { const L = lvlOf(S.xp); share('Мой прогресс в Кузне: уровень ' + L + ' («' + rankOf(L) + '»), ' + fmtN(S.xp) + ' XP, тренировок: ' + S.sessions + ', ударный режим: ' + S.streak.n + ' дн. Присоединяйся.'); }
@@ -644,7 +656,7 @@ async function boot() {
     online = true; BOT = r.bot || ''; setMe(r.me);
     if (r.state && r.state.v === 1 && (r.state.t || 0) > (S.t || 0) && !run) { S = Object.assign(blank(), r.state); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} adopted = true; }
     else if (S.t && (!r.state || S.t > (r.state.t || 0))) pushState();
-    if (r.league && r.league.rank <= 3 && S.profile && !(S.league || {})[lw]) { S.league = S.league || {}; S.league[lw] = r.league.rank; const prize = [300, 200, 100][r.league.rank - 1]; toast('Лига недели: ' + r.league.rank + ' место', '+' + prize + ' XP'); grant(prize, 'bonus'); adopted = true; }
+    if (r.league && r.league.rank <= 3 && S.profile && !(S.league || {})[lw]) { S.league = S.league || {}; S.league[lw] = r.league.rank; const prize = [300, 200, 100][r.league.rank - 1]; toast('Лига недели: ' + r.league.rank + ' место', '+' + prize + ' XP'); logEvent({ kind: 'league' }); grant(prize, 'bonus'); adopted = true; }
     takeGifts(r.gifts); flush();
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
