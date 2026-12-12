@@ -551,3 +551,13 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .sw::after{content:"✕";position:absolute;top:3px;left:3px;width:26px;height:24px;border-radius:3px!important;background:#D9D3EC;color:#6A6E78;display:grid;place-items:center;font-size:15px;line-height:1;transform:none;transition:transform .15s}
 .sw[aria-pressed="true"]{background:#5A5D68}
 .sw[aria-pressed="true"]::after{content:"✓";transform:translateX(26px);background:var(--fire);color:#14151C;font-weight:700}
+
+/* Итоги: жёлтая плашка поверх застывшей картинки с камеры */
+.cam-panel h2.endtag{background:#E4F23A;color:#14151C;font-family:var(--display);font-weight:800;font-size:clamp(17px,5.6vw,24px);letter-spacing:.01em;text-transform:uppercase;padding:9px 14px;white-space:nowrap;animation:endIn .45s steps(5) both}
+.endtag i{font-style:normal;font-weight:400;margin-right:2px}
+.cam-panel h2.endtag.cut{background:#FF2D55;color:#fff}
+.cam-panel:has(.endtag){background:rgba(14,12,60,.5)}
+.cam-panel:has(.endtag) p,.cam-panel:has(.endtag) .small{text-shadow:0 1px 4px rgba(0,0,0,.8)}
+@keyframes endIn{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.cam-panel h2.endtag{animation:none}}
+#cam:has(.endtag) :is(.cam-hint,.cam-hud,.gauge,.cam-bottom,#ovl){visibility:hidden}
