@@ -647,7 +647,7 @@ function beginSet() {
   const plus = $('#camPlus'); plus.textContent = ex.hold ? (auto ? 'Таймер вручную' : 'Старт таймера') : '+1 вручную'; plus.hidden = false;
   let n = 7;
   const tip = auto ? 'Поставь телефон: ' + ex.view + '.' : (ex.det && camFail ? camFail + ' ' : '') + (ex.hold ? 'Запусти таймер кнопкой, когда встанешь в позицию.' : 'Считай кнопкой «+1» или попроси кого-нибудь нажимать.');
-  showPanel('<span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="row" style="gap:18px">' + demoTag(it.ex, 150) + '<div class="huge" id="cdN">' + n + '</div></div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
+  showPanel('<canvas class="warp" data-warp="1" aria-hidden="true"></canvas><span class="warp-code" aria-hidden="true">' + (it.ex.slice(0, 2) + run.s + String(it.n).padStart(2, '0')).toUpperCase() + '<br>' + ('K' + (run.i + 1) + 'Z' + run.items.length).toUpperCase() + '</span><span class="eyebrow">' + esc(ex.name) + ' · цель ' + it.n + (ex.hold ? ' с' : '') + (ex.kb ? ' · гиря ' + S.profile.kb + ' кг' : '') + '</span><div class="row" style="gap:18px">' + demoTag(it.ex, 150) + '<div class="huge" id="cdN">' + n + '</div></div><p><b>' + esc(ex.cue) + '</b></p><p>' + esc(tip) + '</p><button class="btn" data-a="skip-count">Начать сразу</button>');
   clearInterval(run.cd);
   run.cd = setInterval(() => { n--; if (n <= 0) { go(); return; } beep(440, .06); const el = $('#cdN'); if (el) el.textContent = n; }, 1000);
 }
