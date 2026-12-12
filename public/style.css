@@ -381,3 +381,24 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .ic,.cam-hint{background:rgba(9,8,52,.85)}
 .btn.ghost{background:rgba(9,8,52,.75)}
 @media (prefers-reduced-motion:reduce){#bgfx .blob,#bgfx .col,.link-fx .wire::after,.term .dots3::after{animation:none}}
+
+/* Карточка-контракт: тёмное поле, красный заголовок со счётчиком, полосатая метка, пиксельный баннер */
+.card.contract{background:rgba(18,18,20,.95);border-color:#2A2A2E;padding:16px 14px 14px;backdrop-filter:none}
+.card.contract::before{display:none}
+.c-title{color:#FF3A26;font-size:clamp(22px,7.4vw,32px);letter-spacing:-.03em;overflow-wrap:anywhere}
+.c-count{font-family:var(--mono);font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+.stripe-tag{display:inline-block;margin:10px 0 12px;padding:4px 12px;font-family:var(--display);font-weight:800;font-size:14px;text-transform:uppercase;color:#3A0703;background:repeating-linear-gradient(115deg,#FF3A26 0 9px,#E02A18 9px 18px)}
+.banner-art{display:block;width:calc(100% + 28px);max-width:none;margin:0 -14px;aspect-ratio:3/1;image-rendering:pixelated;image-rendering:crisp-edges;background:#170404}
+.c-desc{margin:12px 0 4px;font-size:16px;line-height:1.35;color:#F2F2EE}
+.contract .exrow{border-color:#2A2A2E}
+.contract .exrow .how{color:#F2F2EE}
+.contract .exrow .num{color:#FF3A26}
+.contract .btn.fire{margin-top:6px}
+.contract.boss .c-title{color:var(--bad)}
+.contract.boss .stripe-tag{color:#3A0330;background:repeating-linear-gradient(115deg,#FF4FC3 0 9px,#E038AA 9px 18px)}
+.contract.boss.dead{opacity:.65}
+.contract.boss .bar{margin-top:8px}
+.quest .c-count{color:var(--fire);font-size:13px}
+.quest.done .c-count{color:var(--good)}
+.card.contract.boss{display:block}
+.card.contract.boss .banner-art{background:#17041A}

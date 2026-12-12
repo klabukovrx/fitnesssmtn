@@ -57,13 +57,48 @@ function draw(cv, id, ms) {
   if (d.hot && d.hot.length) { seg(d.hot, colors.fire, 1.6); g.fillStyle = colors.fire; g.beginPath(); g.arc(X(p[d.hot[1]]), Y(p[d.hot[1]]), 2.6 * s, 0, 7); g.fill(); }
   if (d.kb) bell(d.kb);
 }
+// Баннер контракта: пиксельная картинка с растром. Узор и фигурки генерируются здесь, готовых изображений нет.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const TONES = { red: ['#FF2A1F', '#170404'], mag: ['#FF4FC3', '#17041A'], cyan: ['#2BD9FF', '#04101C'] };
+function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
+const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+function drawBanner(cv, tick) {
+  const W = 132, H = 44, ids = (cv.dataset.banner || '').split(',').filter((id) => DEMOS[id]), tone = TONES[cv.dataset.tone] || TONES.red;
+  if (cv.width !== W) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'), rnd = hash((cv.dataset.seed || cv.dataset.banner || 'x') + cv.dataset.tone);
+  const waves = Array.from({ length: 5 }, () => [rnd() * .5 + .08, rnd() * .6 + .1, rnd() * 6.28, rnd() * 6.28]);
+  const img = g.createImageData(W, H), px = img.data, A = hex(tone[0]).map((v) => v * .78), B = hex(tone[1]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const mx = x < W / 2 ? x : W - 1 - x; // орнамент зеркален по бокам
+    let v = 0; waves.forEach((w) => { v += Math.sin(mx * w[0] + w[2]) * Math.cos(y * w[1] + w[3]); });
+    v = v / 5 * .9 + .42 - (y > H * .4 && Math.abs(x - W / 2) < W * .34 ? .3 : 0);
+    const on = v > (BAYER[(y & 3) * 4 + ((x + (tick & 1)) & 3)] + .5) / 16, c = on ? A : B, i = (y * W + x) * 4;
+    px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255;
+  }
+  for (let k = 0; k < 5; k++) { const bx = Math.floor(rnd() * (W - 26)) + 4, by = Math.floor(rnd() * 10) + 3, bw = 8 + Math.floor(rnd() * 14); for (let x = 0; x < bw; x++) for (let y = 0; y < 2; y++) if (rnd() > .35) { const i = ((by + y * 2) * W + bx + x) * 4; px[i] = px[i + 1] = px[i + 2] = 245; } }
+  g.putImageData(img, 0, 0);
+  // ряд белых фигурок: позы упражнений контракта (у босса — «зубцы»)
+  const off = document.createElement('canvas'); off.width = W; off.height = H; const o = off.getContext('2d'); o.strokeStyle = '#fff'; o.fillStyle = '#fff'; o.lineCap = 'square';
+  const n = ids.length || 7, cell = Math.min(17, (W - 16) / n), x0 = (W - cell * n) / 2, y0 = H - cell - 3;
+  o.fillRect(x0 - 2, y0 - 3, cell * n + 4, 1);
+  for (let k = 0; k < n; k++) {
+    if (!ids.length) { const hh = Math.round(cell * (.45 + rnd() * .5)); o.fillRect(Math.round(x0 + k * cell + cell * .3), y0 + Math.round(cell) - hh, Math.round(cell * .36), hh); continue; }
+    const sc = cell / 106, X = (p) => x0 + k * cell + (p[0] + 3) * sc, Y = (p) => y0 + (p[1] + 10) * sc;
+    const dm = DEMOS[ids[k]], p = poseAt(dm, dm.hold ? 0 : 1100 + ((tick + k) % 2) * 1420);
+    o.lineWidth = 1.5; [['sh', 'hp'], ['hp', 'k1', 'a1'], ['sh', 'e1', 'w1'], ['hp', 'k2', 'a2']].forEach((ks) => { if (!ks.every((key) => p[key])) return; o.beginPath(); ks.forEach((key, i) => (i ? o.lineTo(X(p[key]), Y(p[key])) : o.moveTo(X(p[key]), Y(p[key])))); o.stroke(); });
+    if (p.hd) o.fillRect(Math.round(X(p.hd)) - 1, Math.round(Y(p.hd)) - 1, 3, 3);
+  }
+  const fg = o.getImageData(0, 0, W, H).data, out = g.getImageData(0, 0, W, H);
+  for (let i = 0; i < fg.length; i += 4) if (fg[i + 3] > 90) { out.data[i] = out.data[i + 1] = out.data[i + 2] = 245; }
+  g.putImageData(out, 0, 0);
+}
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
 let started = false;
 export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';
