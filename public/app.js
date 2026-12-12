@@ -363,13 +363,38 @@ function viewPlan() {
     '<div class="card"><span class="eyebrow">Витамины и добавки</span>' + pl.supp.map((s) => '<div class="supp"><div class="row between wrap"><b>' + esc(s.n) + (s.now ? ' <span class="tag now">сейчас сезон</span>' : '') + '</b><span class="dose">' + esc(s.dose) + '</span></div><div class="small muted" style="margin-top:3px">' + esc(s.t) + (s.test ? ' ' + esc(s.test) : '') + '</div></div>').join('') +
     '<div class="warn" style="margin-top:8px">Это общие ориентиры, а не назначение. Перед приёмом добавок сдай анализы и обсуди дозы с врачом, особенно если есть хронические болезни или ты принимаешь лекарства.</div></div>');
 }
+let heroTab = 'all';
+// Каркасная фигура: сетка по контуру тела, мышечные зоны темнеют по мере прокачки
+function bodyFx(zone) {
+  const z = (g) => { const li = lvlInfo(S.groups[g] || 0, 20); return Math.min(.9, .22 + (li.L - 1) * .09 + li.pct / 100 * .09); };
+  const show = (g) => heroTab === 'all' || GROUPS[g][1] === heroTab;
+  const m = (g, d) => show(g) ? '<path d="' + d + '" fill="' + (GROUPS[g][1] === 'in' ? '#0B3A44' : '#0A0A0E') + '" opacity="' + z(g).toFixed(2) + '"/>' : '';
+  return '<svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true"><defs><pattern id="mesh" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(8)"><path d="M0 0H5M0 0V5" stroke="#C9CDE4" stroke-width=".35" fill="none" opacity=".55"/></pattern></defs>' +
+    '<g fill="url(#mesh)" stroke="#C9CDE4" stroke-width=".7" stroke-opacity=".5">' +
+    '<path d="M78 20q0-16 22-16t22 16v22q0 12-22 12t-22-12z"/>' +
+    '<path d="M70 60q30-10 60 0l34 10q14 6 14 24l-2 30-22-4-6 60q-48 12-96 0l-6-60-22 4-2-30q0-18 14-24z"/>' +
+    '<path d="M70 60l-34 2q-22 6-24 30l-2 28 30 6 8-36z"/><path d="M130 60l34 2q22 6 24 30l2 28-30 6-8-36z"/>' +
+    '<path d="M22 122l22 4 2 64-12 34-14-4 4-40z"/><path d="M178 122l-22 4-2 64 12 34 14-4-4-40z"/>' +
+    '<path d="M54 182q46 10 92 0l4 34-10 104h-28l-10-78h-4l-10 78H60L50 216z"/></g>' +
+    m('push', 'M72 68q28-8 56 0l30 10q8 4 8 14l-20 6q-46-8-92 0l-20-6q0-10 8-14z') +
+    m('pull', 'M52 104q10-6 18 2l4 50-18-6zM148 104q-10-6-18 2l-4 50 18-6z') +
+    m('core', 'M84 104h32l-2 68q-14 6-28 0z') +
+    m('stab', 'M70 110l10 0 2 62-10 8zM130 110l-10 0-2 62 10 8zM28 130l12 2 0 50-10 30-6-2z M172 130l-12 2 0 50 10 30 6-2z') +
+    m('legs', 'M58 196q20 6 38 2l-8 62-12 54H66zM142 196q-20 6-38 2l8 62 12 54h10z') +
+    '</svg>';
+}
 function viewHero() {
-  const d = Object.keys(S.days).length;
-  const skills = (b) => Object.keys(GROUPS).filter((g) => GROUPS[g][1] === b).map((g) => { const li = lvlInfo(S.groups[g] || 0, 20); return '<div class="skill"><span>' + GROUPS[g][0] + '</span><span class="num">ур. ' + li.L + '</span>' + bar(li.pct, 'thin' + (b === 'in' ? ' inner' : '')) + '</div>'; }).join('');
-  return hud() +
-    '<div class="kv"><div><b>' + S.sessions + '</b><span>тренировок</span></div><div><b>' + S.streak.best + '</b><span>лучшая серия, дней</span></div><div><b>' + fmtN(S.kg) + '</b><span>кг железа поднято</span></div><div><b>' + d + '</b><span>активных дней</span></div></div>' +
-    '<div class="card"><span class="eyebrow" style="color:var(--fire2)">Внешние мышцы</span>' + skills('out') + '</div>' +
-    '<div class="card"><span class="eyebrow" style="color:var(--inner)">Внутренние мышцы</span>' + skills('in') + '</div>' +
+  const d = Object.keys(S.days).length, L = lvlOf(S.xp), li = lvlInfo(S.xp), p = S.profile || {};
+  const stat = (name, val, pct, inner) => '<div class="st' + (inner ? ' in' : '') + '"><span>' + name + '</span><b>' + val + '</b><i><u style="width:' + clamp(pct, 3, 100) + '%"></u></i></div>';
+  const grp = Object.keys(GROUPS).filter((g) => heroTab === 'all' || GROUPS[g][1] === heroTab).map((g) => { const gi = lvlInfo(S.groups[g] || 0, 20); return stat(GROUPS[g][0], gi.L, (gi.L - 1) * 8 + gi.pct * .08, GROUPS[g][1] === 'in'); }).join('');
+  const misc = heroTab !== 'all' ? '' : stat('Серия, дней', S.streak.n, S.streak.n / 30 * 100) + stat('Лучшая серия', S.streak.best, S.streak.best / 30 * 100) + stat('Тренировок', S.sessions, S.sessions / 50 * 100) + stat('Активных дней', d, d / 60 * 100) + stat('Железо, кг', fmtN(S.kg), S.kg / 10000 * 100) + stat('Достижения', Object.keys(S.ach).length, Object.keys(S.ach).length / ACH.length * 100);
+  const tabs = [['all', 'star', 'Все'], ['out', 'bell', 'Внешние'], ['in', 'core', 'Внутренние']].map((t) => '<button class="chtab' + (heroTab === t[0] ? ' on' : '') + '" data-a="hero-tab" data-t="' + t[0] + '" aria-label="' + t[2] + '" aria-pressed="' + (heroTab === t[0]) + '">' + ic(t[1], 26) + '</button>').join('');
+  const best = Math.min.apply(null, Object.keys(S.league || {}).map((k) => S.league[k]).concat([99]));
+  const slot = (label, val, icon) => '<div class="slot' + (val ? '' : ' empty') + '">' + (val ? ic(icon, 26) + '<b>' + val + '</b>' : '') + '<span>' + label + '</span></div>';
+  return '<div class="char"><h2 class="ch-name">' + esc(rankOf(L)) + '</h2><div class="chtabs">' + tabs + '</div>' +
+    '<div class="ch-body">' + bodyFx() + '<div class="ch-stats">' + grp + misc + '</div></div>' +
+    '<div class="ch-bars"><div class="ch-xp"><i style="width:' + clamp(li.pct, 2, 100) + '%"></i></div><div class="ch-line"></div><div class="row between small"><span>Уровень ' + L + ' · ' + fmtN(S.xp) + ' XP</span><span>до следующего: ' + fmtN(li.left) + '</span></div></div>' +
+    '<div class="ch-h">Снаряжение</div><div class="slots">' + slot('Гиря', p.kb ? p.kb + ' кг' : '', 'bell') + slot('Серия', S.streak.n ? S.streak.n + ' дн.' : '', 'flame') + slot('Друзья', ME && ME.invited ? String(ME.invited) : '', 'team') + slot('Лига', best < 99 ? best + ' место' : '', 'crown') + '</div></div>' +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
     '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
@@ -657,6 +682,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
   else if (a === 'how') showHow(b.dataset.ex);
+  else if (a === 'hero-tab') { heroTab = b.dataset.t; render(); }
   else if (a === 'codex') { codexOpen = codexOpen === b.dataset.c ? '' : b.dataset.c; render(); }
   else if (a === 'how-close') hideHow();
   else if (a === 'free') { hideHow(); const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
