@@ -261,10 +261,11 @@ function render() {
 function hud() {
   const li = lvlInfo(S.xp), on = S.streak.last === dayKey() || S.streak.last === dayKey(Date.now() - 864e5);
   return '<div class="hud"><div class="badge"><b>' + li.L + '</b></div><div><h1>' + esc(S.profile.name || 'Герой') + '</h1><div class="rank">' + rankOf(li.L) + '</div><div style="margin-top:6px">' + bar(li.pct, 'gold') + '</div><div class="small muted" style="margin-top:3px">' + fmtN(S.xp) + ' XP · до уровня ' + (li.L + 1) + ' ещё ' + fmtN(li.left) + '</div></div>' +
-    '<div class="streak' + (on && S.streak.n ? ' on' : '') + '"><b>' + (on ? S.streak.n : 0) + '</b><span>дней<br>подряд</span></div></div>';
+    '<div class="streak' + (on && S.streak.n ? ' on' : '') + '">' + ic('feather', 22) + '<b>' + (on ? S.streak.n : 0) + '</b><span>дней<br>подряд</span></div></div>';
 }
 const IC = {
   star: '<path d="M12 2v7M12 15v7M2 12h7M15 12h7M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4"/><rect x="9.5" y="9.5" width="5" height="5" transform="rotate(45 12 12)"/>',
+  feather: '<path d="M20 3C12 3 7 8 6 15l-2 6M6 15c7 0 13-4 14-12M6 15l9-8M9 11.5h4.5M12 8.5h4"/>',
   flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
   cal: '<rect x="4" y="6" width="16" height="14"/><path d="M4 10h16M8 3v5M16 3v5"/>',
   bell: '<path d="M9 8V5h6v3"/><circle cx="12" cy="14" r="6"/>',
@@ -364,7 +365,7 @@ function streakCard() {
   const cards = (num > 1 || yOn ? stage('done', '', 'День: ' + Math.max(1, num - 1), 'Пройден<br>Счёт: ' + fmtN(yd ? Math.round(yd.xp) : 0), '<canvas class="stg-art" data-banner="x" data-plain="1" data-tone="mag" data-seed="' + yk + '" aria-hidden="true"></canvas><svg class="stg-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l6 6L21 5" fill="none" stroke="#fff" stroke-width="3.2"/></svg>') : '') +
     stage(doneToday ? 'done plain' : 'now', doneToday ? 'Принято //<br>Закрыто _' : 'Ошибка 1218 //<br>Ожидание _', 'День: ' + num, doneToday ? 'Засчитан<br>Счёт: ' + fmtN(td ? Math.round(td.xp) : 0) : 'Выполнение', doneToday ? '<svg class="stg-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12l6 6L21 5" fill="none" stroke="#DDF5EE" stroke-width="3.2"/></svg>' : '') +
     stage('lock', 'Ошибка 1218 //<br>Ожидание _', 'День: ' + (num + 1), 'Закрыт') +
-    (next ? stage('lock prize', '', 'День ' + next, 'Награда<br>+' + MILE[next] + ' XP', ic('star', 40)) : '');
+    (next ? stage('lock prize', '', 'День ' + next, 'Награда<br>+' + MILE[next] + ' XP', WINGS) : '');
   return '<div class="exped"><div class="ex-head"><div class="ex-badge">' + emblem(next ? n / next : 1) + '<b>Серия: ' + n + '</b></div><div><h2 class="ex-title">' + (n ? 'Экспедиция продолжается' : 'Экспедиция не начата') + '</h2>' +
     '<ul class="ex-list"><li>Один подход в день сохраняет серию.</li><li>Бонус к опыту сейчас: +' + (alive ? streakPct() : 0) + '%.</li><li>' + (doneToday ? 'Сегодня засчитано, жду завтра.' : n ? 'Сегодня ещё не отмечено: до полуночи, иначе серия сгорит.' : 'Начни сегодня — первый день уже считается.') + '</li></ul></div></div>' +
     '<div class="stgs">' + cards + '</div><div class="sdays">' + days + '</div>' +
@@ -392,7 +393,7 @@ function viewRank() {
   const face = (id) => { let h = 2166136261; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; const col = ['#FF4FC3', '#2BD9FF', '#E4F23A', '#FF5A36', '#B9A7FF'][h % 5]; let px = ''; for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; if (h & 4) px += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="1.05" height="1.05"/>' + (x < 2 ? '<rect x="' + (6 - x) + '" y="' + (y + 2) + '" width="1.05" height="1.05"/>' : ''); } return '<svg class="sq-av" viewBox="0 0 9 9" aria-hidden="true"><circle cx="4.5" cy="4.5" r="4.3" fill="#1B1C2A" stroke="#C9CDE4" stroke-width=".35"/><g fill="' + col + '">' + px + '</g></svg>'; };
   const vmax = d && d.top.length ? Math.max.apply(null, d.top.map((r) => r.v)) || 1 : 1;
   const rows = d ? d.top.map((r) => '<div class="sq' + (r.me ? ' me' : '') + '">' + face(r.id) + '<div class="sq-b"><div class="sq-mini"><i></i><u></u></div><div class="sq-bar"><i style="width:' + clamp(r.v / vmax * 100, 2, 100) + '%"></i></div><div class="sq-n"><span class="sq-tag t' + Math.min(4, r.rank) + '">' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[(r.rank - 1) % 26] + r.rank + '</span><span class="nm">' + esc(r.name) + '</span>' + (r.me ? '<span class="sq-you">ты</span>' : '') + (isOwner() && !r.me ? '<button class="link" style="padding:0;font-size:12px" data-a="hide" data-id="' + r.id + '">скрыть</button>' : '') + '<span class="num">' + fmtN(r.v) + unitOf + '</span></div></div></div>').join('') : '';
-  const lead = d && d.top.length ? '<div class="sq-ev"><b>' + esc(d.top[0].name) + '</b> держит первое место</div>' : '';
+  const lead = d && d.top.length ? '<div class="sq-ev">' + WINGS + '<b>' + esc(d.top[0].name) + '</b> держит первое место</div>' : '';
   return head + '<p class="muted small" style="margin:-6px 0 0">В рейтинг идут только повторения, которые посчитала камера. Очки начисляет сервер: за повтор, без надбавки за вес гири. Ручной счёт остаётся в личном прогрессе.' + (isOwner() && ME.users ? ' Участников: ' + ME.users + '.' : '') + '</p>' +
     '<div class="field"><select id="rb-ex" aria-label="Что сравниваем">' + RB_EX.map((x) => '<option value="' + x[0] + '"' + (x[0] === RB.ex ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div>' +
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
@@ -447,6 +448,7 @@ function viewPlan() {
 }
 let heroTab = 'all';
 // Каркасная фигура: сетка по контуру тела, мышечные зоны темнеют по мере прокачки
+const WINGS = '<svg class="wingmark" viewBox="0 0 64 20" aria-hidden="true"><g fill="currentColor"><path d="M32 3l5 9H27z"/><path d="M39 11L62 1l-9 9z" opacity=".95"/><path d="M39 13l19-3-8 6z" opacity=".75"/><path d="M38 15l13 2-9 2z" opacity=".55"/><path d="M25 11L2 1l9 9z" opacity=".95"/><path d="M25 13L6 10l8 6z" opacity=".75"/><path d="M26 15l-13 2 9 2z" opacity=".55"/></g></svg>';
 function bodyFx() {
   // тело из сетки: чем прокачаннее зона, тем плотнее и ярче её линии
   const lv = (g) => { if (!g) return .25; const li = lvlInfo(S.groups[g] || 0, 20); return Math.min(1, ((li.L - 1) + li.pct / 100) / 8); };
@@ -463,6 +465,7 @@ function bodyFx() {
   let cams = ''; if (gs.length > 1 && (S.groups[gs[0]] || 0) > 0) { const a = gs[0], b = gs[gs.length - 1]; let ya = clamp(ZY[a][1] - 30, 150, 270), yb = clamp(ZY[b][1] - 30, 150, 270); if (Math.abs(ya - yb) < 50) { if (ya <= yb) yb = ya + 52; else ya = yb + 52; } cams = cam(a, 5, true, ya) + cam(b, 4, false, yb); }
   const male = (S.set.body || (S.profile && S.profile.sex) || 'm') !== 'f', bkey = (male ? 'm|' : 'f|') + Object.keys(GROUPS).map((g) => g + ':' + lv(g).toFixed(2) + ':' + (show(g) ? 1 : 0)).join(',');
   return '<canvas class="bodyfx bodycv" data-body="' + bkey + '" aria-hidden="true"></canvas><svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true">' +
+    '<g class="bfx-prop" fill="none" stroke="#E8B45A" stroke-width=".5"><rect x="42" y="6" width="116" height="317"/><circle cx="100" cy="152" r="96"/><path d="M100 0v330" stroke-dasharray="1.5 3"/><path d="M100 6l-4 7h8zM100 323l-4-7h8z" fill="#E8B45A" stroke="none"/></g>' +
     '<g stroke="#8A8E9A" stroke-width=".6" opacity=".7">' + ticks + '<path d="M150 14v14"/></g>' +
     '<g class="bfx-t"><text x="198" y="142" text-anchor="end">ТИП-К ' + String(lvlOf(S.xp)).padStart(2, '0') + '</text><text x="198" y="149" text-anchor="end">ЯДРО: ' + Math.round(S.xp) + '</text>' + data + '</g>' +
     '<g fill="#F2F2F6" opacity=".85"><rect x="186" y="34" width="4" height="4"/><rect x="183" y="39" width="10" height="3"/><rect x="183" y="43" width="2" height="8"/><rect x="191" y="43" width="2" height="8"/><rect x="186" y="43" width="4" height="7"/><rect x="186" y="51" width="1.5" height="7"/><rect x="188.5" y="51" width="1.5" height="7"/></g>' + cams + '</svg>';
