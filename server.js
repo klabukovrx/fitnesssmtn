@@ -37,8 +37,18 @@ try { db.exec('ALTER TABLE users ADD COLUMN seen_t INTEGER NOT NULL DEFAULT 0');
 db.prepare('DELETE FROM acts WHERE t < ?').run(Date.now() - 60 * 864e5);
 const STAT_TZ = Number.isFinite(Number(process.env.STAT_TZ_MIN)) ? Number(process.env.STAT_TZ_MIN) : 180; // сутки в статистике считаются по московскому времени
 const statDay = (t) => new Date(t + STAT_TZ * 60000).toISOString().slice(0, 10);
+// Заморозка серии: продаётся за звёзды Telegram, одна штука спасает один пропущенный день
+try { db.exec('ALTER TABLE users ADD COLUMN freezes INTEGER NOT NULL DEFAULT 1'); } catch (e) {}
+try { db.exec("ALTER TABLE users ADD COLUMN frz_day TEXT NOT NULL DEFAULT ''"); } catch (e) {} // какой пропущенный день спасён последним
+// // каждому одна в подарок
+db.exec('CREATE TABLE IF NOT EXISTS pays (charge TEXT PRIMARY KEY, user_id INTEGER NOT NULL, n INTEGER NOT NULL, stars INTEGER NOT NULL, t INTEGER NOT NULL)');
+const FRZ = { 1: Number(process.env.FREEZE_STARS) || 20, 3: Number(process.env.FREEZE_STARS3) || 50 }, FRZ_MAX = 9;
 const TRACK = new Set(['open', 'tab', 'cam', 'how', 'onb', 'share', 'invite']);
 const q = {
+  useFreeze: db.prepare('UPDATE users SET freezes = freezes - 1, frz_day = ? WHERE id = ? AND freezes > 0'),
+  addFreeze: db.prepare('UPDATE users SET freezes = freezes + ? WHERE id = ?'),
+  pay: db.prepare('INSERT OR IGNORE INTO pays (charge, user_id, n, stars, t) VALUES (?, ?, ?, ?, ?)'),
+  unclaim: db.prepare('DELETE FROM claims WHERE user_id = ? AND key = ?'),
   touch: db.prepare('UPDATE users SET seen_t = ? WHERE id = ?'),
   visit: db.prepare('INSERT OR IGNORE INTO visits (user_id, day) VALUES (?, ?)'),
   act: db.prepare('INSERT INTO acts (user_id, t, kind, info) VALUES (?, ?, ?, ?)'),
@@ -136,6 +146,30 @@ function auth(req) {
   return u;
 }
 
+/* ---------- Оплата звёздами Telegram ---------- */
+const tgApi = (method, payload) => fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload || {}), signal: AbortSignal.timeout(65000) }).then((r) => r.json());
+function grantFreeze(uid, n, charge, stars) { if (!q.pay.run(String(charge), uid, n, stars, Date.now()).changes) return false; q.addFreeze.run(n, uid); q.act.run(uid, Date.now(), 'buy', String(n)); return true; }
+const payOf = (payload) => { const m = /^frz:(\d{1,15}):(1|3):\d+$/.exec(String(payload || '')); return m ? { uid: Number(m[1]), n: Number(m[2]) } : null; };
+async function onUpdate(up) {
+  const pq = up.pre_checkout_query;
+  if (pq) { const o = payOf(pq.invoice_payload), ok = !!(o && pq.currency === 'XTR' && pq.total_amount === FRZ[o.n] && q.user.get(o.uid));
+    await tgApi('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: pq.id, ok: true } : { pre_checkout_query_id: pq.id, ok: false, error_message: 'Покупка устарела. Откройте Кузню и попробуйте ещё раз.' }); return; }
+  const m = up.message; if (!m) return;
+  if (m.successful_payment) { const sp = m.successful_payment, o = payOf(sp.invoice_payload); if (o && grantFreeze(o.uid, o.n, sp.telegram_payment_charge_id, sp.total_amount)) await tgApi('sendMessage', { chat_id: m.chat.id, text: 'Оплата прошла. Заморозок добавлено: ' + o.n + '. Они уже в Кузне.' }); return; }
+  if (OWNER_ID && m.chat && m.chat.type === 'private' && String(m.chat.id) !== String(OWNER_ID) && !/^\//.test(m.text || '')) { await tgApi('forwardMessage', { chat_id: OWNER_ID, from_chat_id: m.chat.id, message_id: m.message_id }); return; } // обращения пересылаем владельцу
+  if (typeof m.text === 'string' && /^\/paysupport/.test(m.text)) await tgApi('sendMessage', { chat_id: m.chat.id, text: 'Вопросы по оплате: опишите, что случилось, одним сообщением в этом чате — владелец Кузни увидит обращение и ответит.' });
+}
+async function botLoop() { // получаем события оплаты длинным опросом
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let off = 0;
+  for (;;) {
+    try { const j = await tgApi('getUpdates', { offset: off, timeout: 50, allowed_updates: ['pre_checkout_query', 'message'] });
+      if (!j.ok) { await wait(j.error_code === 409 ? 60000 : 5000); continue; }
+      for (const up of j.result) { off = up.update_id + 1; try { await onUpdate(up); } catch (e) { console.error('update', e && e.message); } }
+    } catch (e) { await wait(5000); }
+  }
+}
+if (BOT_TOKEN && !process.env.NO_BOT_POLL) botLoop();
+
 /* ---------- Рейтинг ---------- */
 function board(me, ex, from, to) {
   let rows;
@@ -162,7 +196,7 @@ async function api(req, res, url) {
   const me = auth(req);
   if (!me) return send(res, 401, { error: 'auth' });
   { const now = Date.now(); if (now - (me.seen_t || 0) > 30000) { q.touch.run(now, me.id); q.visit.run(me.id, statDay(now)); } }
-  const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, xp: u.xp, streak: u.streak, streakLast: u.streak_last, invited: q.invited.get(u.id).n, users: u.is_owner ? q.count.get().n : undefined });
+  const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, freezes: u.freezes || 0, frzDay: u.frz_day || '', xp: u.xp, streak: u.streak, streakLast: u.streak_last, invited: q.invited.get(u.id).n, users: u.is_owner ? q.count.get().n : undefined });
   const takeGifts = () => { const g = q.gifts.all(me.id); if (g.length) q.delGifts.run(me.id); return g.map((x) => ({ xp: x.xp, text: x.text })); };
 
   if (p === '/api/me' && req.method === 'GET') {
@@ -223,7 +257,13 @@ async function api(req, res, url) {
         q.addReps.run(u.id, day, ex, ok); q.act.run(u.id, now, 'reps', ex + ':' + ok);
         if (addPoints(u.id, day, ok * rule.pts) === 0) q.flag.run(day + ' дневной потолок очков', u.id);
         if (day > u.streak_last) { // ударный режим считает сервер и только по подходам с камерой
-          const streak = u.streak_last === dayShift(day, -1) ? u.streak + 1 : 1;
+          let cont = u.streak_last === dayShift(day, -1);
+          if (!cont && u.streak > 0 && u.streak_last === dayShift(day, -2)) { // пропущен ровно один день: спасает заморозка
+            const key = 'frz:' + dayShift(day, -1);
+            if (!q.claim.run(u.id, key).changes) cont = true; // её уже списало приложение
+            else if (q.useFreeze.run(dayShift(day, -1), u.id).changes) { cont = true; q.act.run(u.id, now, 'freeze', ''); } else q.unclaim.run(u.id, key);
+          }
+          const streak = cont ? u.streak + 1 : 1;
           q.setStreak.run(streak, streak, day, u.id);
           if (MILE[streak] && q.claim.run(u.id, 'mile:' + streak + ':' + day).changes) addPoints(u.id, day, MILE[streak]);
         }
@@ -231,6 +271,9 @@ async function api(req, res, url) {
           q.refDone.run(u.id); q.gift.run(u.referred_by, 200, 'Друг ' + u.name + ' втянулся в тренировки'); q.gift.run(u.id, 100, 'Бонус за вход по приглашению');
           addPoints(u.referred_by, userDay(q.user.get(u.referred_by), NaN, now), 200); addPoints(u.id, day, 100);
         }
+      } else if (kind === 'freeze') { // приложение спасло серию заморозкой: списываем один раз за пропущенный день
+        const md = String(it.day || '');
+        if (DAY_RE.test(md) && q.claim.run(u.id, 'frz:' + md).changes) { if (q.useFreeze.run(md, u.id).changes) q.act.run(u.id, now, 'freeze', ''); else q.unclaim.run(u.id, 'frz:' + md); }
       } else if (kind) { if (['quest', 'done', 'boss', 'league'].includes(kind)) q.act.run(u.id, now, kind, ''); // бонусы: каждый не чаще положенного и только при настоящей активности с камерой
         const dayPts = (q.dayPts.get(u.id, day) || { xp: 0 }).xp, wk = mondayOf(day);
         if (kind === 'quest' && dayPts >= 20 && q.claimCount.get(u.id, 'quest:' + day + ':%').n < 3 && q.claim.run(u.id, 'quest:' + day + ':' + String(it.q || '').slice(0, 20)).changes) addPoints(u.id, day, 40);
@@ -251,6 +294,18 @@ async function api(req, res, url) {
     if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
+  }
+  if (p === '/api/freeze' && req.method === 'GET') return send(res, 200, { prices: FRZ, max: FRZ_MAX, have: me.freezes || 0, pay: !!BOT_TOKEN || DEV });
+  if (p === '/api/freeze/invoice' && req.method === 'POST') {
+    const b = await body(req), n = Number(b.n) === 3 ? 3 : 1;
+    if ((me.freezes || 0) >= FRZ_MAX) return send(res, 400, { error: 'max' });
+    if (!BOT_TOKEN) { // без бота платить нечем; в режиме разработки выдаём сразу, чтобы проверить экран
+      if (!DEV) return send(res, 503, { error: 'no_bot_token' });
+      grantFreeze(me.id, n, 'dev-' + Date.now(), 0); return send(res, 200, { me: pub(q.user.get(me.id)) });
+    }
+    const j = await tgApi('createInvoiceLink', { title: n === 3 ? 'Заморозка серии ×3' : 'Заморозка серии', description: 'Спасает серию дней, если пропущен один день. ' + (n === 3 ? 'Три штуки.' : 'Одна штука.'), payload: 'frz:' + me.id + ':' + n + ':' + Date.now(), currency: 'XTR', prices: [{ label: 'Заморозка серии', amount: FRZ[n] }] });
+    if (!j || !j.ok) return send(res, 502, { error: 'invoice' });
+    return send(res, 200, { link: j.result });
   }
   if (p === '/api/track' && req.method === 'POST') { // действия в приложении и отметка «я в сети»
     const b = await body(req), now = Date.now(), items = Array.isArray(b.items) ? b.items.slice(0, 20) : [];
@@ -273,6 +328,7 @@ async function api(req, res, url) {
     ];
     const users = db.prepare("SELECT id, name, username, created_at, seen_t, xp, streak, (SELECT COALESCE(SUM(amount), 0) FROM reps WHERE user_id = users.id AND day = ?) today, " + REPD + " days, (SELECT COUNT(*) FROM visits v WHERE v.user_id = users.id) vis, (SELECT kind || '|' || info FROM acts WHERE user_id = users.id ORDER BY id DESC LIMIT 1) last FROM users ORDER BY seen_t DESC, created_at DESC LIMIT 200").all(day);
     return send(res, 200, { now, online: n('SELECT COUNT(*) n FROM users WHERE seen_t > ?', now - 150000), today: n('SELECT COUNT(*) n FROM visits WHERE day = ?', day), yesterday: n('SELECT COUNT(*) n FROM visits WHERE day = ?', yd),
+      pays: db.prepare('SELECT COUNT(*) n, COALESCE(SUM(stars), 0) s FROM pays').get(),
       total: funnel[0][1], fresh: n('SELECT COUNT(*) n FROM users WHERE created_at >= ?', dayStart), trained: n('SELECT COUNT(DISTINCT user_id) n FROM reps WHERE day = ?', day), funnel,
       users: users.map((u) => ({ id: u.id, name: u.name, un: u.username || '', created: u.created_at, seen: u.seen_t, on: u.seen_t > now - 150000, xp: u.xp, streak: u.streak, today: u.today, days: u.days, vis: u.vis, last: u.last || '' })) });
   }

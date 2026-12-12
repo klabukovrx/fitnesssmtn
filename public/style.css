@@ -846,3 +846,18 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 .obar-dot{width:8px;height:8px;border-radius:50%!important;background:#5A5E78;flex:none}
 .obar-dot.on{background:var(--good);box-shadow:0 0 6px var(--good)}
 #funnel{scroll-margin-top:12px}
+
+/* Заморозка серии */
+.frz{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:10px 12px;border:1px solid #6FD8FF;background:rgba(43,217,255,.08);color:#fff;font-size:14px;text-align:left}
+.frz b{color:#6FD8FF;font-family:var(--mono)}
+.frz em{font-style:normal;margin-left:auto;color:#6FD8FF;font:600 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.05em}
+.frz-i{font-size:18px;color:#6FD8FF}
+.frz-card{padding:18px 16px}
+.frz-card h3{font-size:22px;margin:6px 0 8px}
+.frz-card p{margin:0 0 12px;font-size:14.5px;line-height:1.4}
+.frz-packs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.frz-pack{position:relative;padding:16px 10px;border:1px solid #6FD8FF;background:rgba(43,217,255,.08);color:#fff;text-align:center}
+.frz-pack b{display:block;font-size:16px}
+.frz-pack span{display:block;margin-top:6px;font:700 20px/1 var(--mono);color:var(--fire)}
+.frz-pack em{position:absolute;top:-9px;right:8px;background:var(--fire);color:var(--on);font:700 10px/1 var(--mono);font-style:normal;padding:4px 6px;text-transform:uppercase}
+.frz-pack[disabled]{opacity:.5}

@@ -195,11 +195,18 @@ function haptic(kind) { try { if (!tg || !tg.HapticFeedback) return; if (kind ==
 
 // Начислить опыт и пройти по всем последствиям: серия, уровень, задания, босс, достижения.
 const MILE = { 3: 50, 7: 150, 14: 300, 30: 700, 60: 1500, 100: 3000 };
+// Заморозка серии: есть в запасе и пропущен ровно один день — серию ещё можно спасти
+const frz = () => (ME && !ME.solo && ME.freezes) || 0;
+const frzDone = () => !!ME && !ME.solo && ME.frzDay === dayKey(Date.now() - 864e5); // сервер уже списал заморозку за вчера
+const savable = () => (frz() > 0 || frzDone()) && S.streak.n > 0 && S.streak.last === dayKey(Date.now() - 2 * 864e5);
+const streakAlive = () => S.streak.last === dayKey() || S.streak.last === dayKey(Date.now() - 864e5) || savable();
 function grant(xp, why) {
   const before = lvlOf(S.xp), d = today();
   S.xp += xp; d.xp += xp;
   const k = dayKey();
-  if (S.streak.last !== k) { S.streak.n = S.streak.last === dayKey(Date.now() - 864e5) ? S.streak.n + 1 : 1; S.streak.last = k; S.streak.best = Math.max(S.streak.best, S.streak.n); if (S.streak.n > 1) toast('Ударный режим: ' + S.streak.n + ' дн. подряд', 'Бонус к опыту +' + streakPct() + '%'); if (MILE[S.streak.n]) { const m = MILE[S.streak.n]; toast('Награда за ' + S.streak.n + ' дней подряд', '+' + m + ' XP'); grant(m, 'bonus'); } }
+  if (S.streak.last !== k) { const cont = S.streak.last === dayKey(Date.now() - 864e5), saved = !cont && savable();
+    if (saved) { if (!frzDone()) { ME.freezes--; ME.frzDay = dayKey(Date.now() - 864e5); setMe(ME); } logEvent({ kind: 'freeze', day: dayKey(Date.now() - 864e5) }); toast('Заморозка сохранила серию', 'Осталось заморозок: ' + ME.freezes); }
+    S.streak.n = cont || saved ? S.streak.n + 1 : 1; S.streak.last = k; S.streak.best = Math.max(S.streak.best, S.streak.n); if (S.streak.n > 1) toast('Ударный режим: ' + S.streak.n + ' дн. подряд', 'Бонус к опыту +' + streakPct() + '%'); if (MILE[S.streak.n]) { const m = MILE[S.streak.n]; toast('Награда за ' + S.streak.n + ' дней подряд', '+' + m + ' XP'); grant(m, 'bonus'); } }
   const after = lvlOf(S.xp); if (after > before) { toast('Уровень ' + after + '!', rankOf(after)); fanfare(); }
   if (why !== 'bonus') {
     quests().forEach((q) => { if (q.have >= q.need && d.q.indexOf(q.id) < 0) { d.q.push(q.id); toast('Задание выполнено', q.text + ' · +40 XP'); logEvent({ kind: 'quest', q: q.id }); grant(40, 'bonus'); } });
@@ -268,7 +275,7 @@ function render() {
 }
 
 function hud() {
-  const li = lvlInfo(S.xp), on = S.streak.last === dayKey() || S.streak.last === dayKey(Date.now() - 864e5);
+  const li = lvlInfo(S.xp), on = streakAlive();
   return '<div class="hud"><div class="badge"><b>' + li.L + '</b></div><div><h1>' + esc(S.profile.name || 'Герой') + '</h1><div class="rank">' + rankOf(li.L) + '</div><div style="margin-top:6px">' + bar(li.pct, 'gold') + '</div><div class="small muted" style="margin-top:3px">' + fmtN(S.xp) + ' XP · до уровня ' + (li.L + 1) + ' ещё ' + fmtN(li.left) + '</div></div>' +
     '<div class="streak' + (on && S.streak.n ? ' on' : '') + '"><b>' + (on ? S.streak.n : 0) + '</b><span>дней<br>подряд</span></div></div>';
 }
@@ -364,7 +371,7 @@ function emblem(p) {
     '<g fill="#3B3F4A"><rect x="9" y="12" width="4" height="4"/><rect x="87" y="12" width="4" height="4"/><rect x="9" y="50" width="4" height="4"/><rect x="87" y="50" width="4" height="4"/><circle cx="50" cy="33" r="1.8"/>' + [0, 90, 180, 270].map((d) => '<rect x="49.5" y="22.5" width="1" height="2.4" transform="rotate(' + d + ' 50 33)"/>').join('') + '</g></svg>';
 }
 function streakCard() {
-  const m = mondayOf(), ti = wdIdx(), k = dayKey(), alive = S.streak.last === k || S.streak.last === dayKey(Date.now() - 864e5), n = alive ? S.streak.n : 0, doneToday = S.streak.last === k;
+  const m = mondayOf(), ti = wdIdx(), k = dayKey(), alive = streakAlive(), n = alive ? S.streak.n : 0, doneToday = S.streak.last === k;
   const next = Object.keys(MILE).map(Number).find((x) => x > n);
   const days = WD.map((w, i) => { const d = S.days[dayKey(m.getTime() + i * 864e5)], on = d && d.xp > 0; return '<div class="sd' + (on ? ' on' : '') + (i === ti ? ' today' : '') + '"><i>' + (on ? '■' : i < ti ? '·' : '') + '</i>' + w + '</div>'; }).join('');
   // серия как экспедиция: вчера пройдено, сегодня в работе, завтра закрыто, дальше — день с наградой
@@ -375,9 +382,9 @@ function streakCard() {
     stage('lock', 'Ошибка 1218 //<br>Ожидание _', 'День: ' + (num + 1), 'Закрыт') +
     (next ? stage('lock prize', '', 'День ' + next, 'Награда<br>+' + MILE[next] + ' XP', ic('star', 40)) : '');
   return '<div class="exped"><div class="ex-head"><div class="ex-badge">' + emblem(next ? n / next : 1) + '<b>Серия: ' + n + '</b></div><div><h2 class="ex-title">' + (n ? 'Экспедиция продолжается' : 'Экспедиция не начата') + '</h2>' +
-    '<ul class="ex-list"><li>Один подход в день сохраняет серию.</li><li>Бонус к опыту сейчас: +' + (alive ? streakPct() : 0) + '%.</li><li>' + (doneToday ? 'Сегодня засчитано, жду завтра.' : n ? 'Сегодня ещё не отмечено: до полуночи, иначе серия сгорит.' : 'Начни сегодня — первый день уже считается.') + '</li></ul></div></div>' +
+    '<ul class="ex-list"><li>Один подход в день сохраняет серию.</li><li>Бонус к опыту сейчас: +' + (alive ? streakPct() : 0) + '%.</li><li>' + (doneToday ? 'Сегодня засчитано, жду завтра.' : savable() ? 'Вчера был пропуск. Позанимайся сегодня — заморозка сохранит серию.' : n ? 'Сегодня ещё не отмечено: до полуночи, иначе серия сгорит.' : 'Начни сегодня — первый день уже считается.') + '</li></ul></div></div>' +
     '<div class="stgs">' + cards + '</div><div class="sdays">' + days + '</div>' +
-    '<div class="ex-acts"><button class="ex-btn go" data-a="start-day"><i>▶</i>' + (doneToday ? 'Ещё один заход' : 'Продолжить экспедицию') + '</button><button class="ex-btn" data-a="share-hero"><i>↗</i>Поделиться серией</button></div></div>';
+    '<div class="ex-acts"><button class="ex-btn go" data-a="start-day"><i>▶</i>' + (doneToday ? 'Ещё один заход' : 'Продолжить экспедицию') + '</button><button class="ex-btn" data-a="share-hero"><i>↗</i>Поделиться серией</button></div>' + (online && ME && !ME.solo ? '<button class="frz" data-a="frz-shop"><span class="frz-i">❄</span><span>Заморозок серии: <b>' + frz() + '</b></span><em>' + (frz() ? 'Ещё' : 'Купить') + ' →</em></button>' : '') + '</div>';
 }
 /* ---------- Рейтинг ---------- */
 const RB = { ex: 'xp', period: 'week', data: null, loading: false, err: '' };
@@ -414,7 +421,7 @@ let ADMIN = null;
 const STATS = { d: null, loading: false, open: 0, acts: {}, t: 0 };
 function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if ((tab === 'rank' || tab === 'today') && !run && !$('#onb') && TOUR.i < 0) render(); }); }
 const ago = (t, now) => { if (!t) return 'ещё не заходил'; const m = Math.floor((now - t) / 60000); return m < 3 ? 'сейчас в сети' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : m < 2880 ? 'вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
-const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k; };
+const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k === 'freeze' ? 'Заморозка спасла серию' : k === 'buy' ? 'Купил заморозки: ' + i : k; };
 // Полоска владельца наверху экрана «Сегодня»: сколько людей в сети и за день, нажатие открывает воронку
 function ownerBar() {
   if (!isOwner() || (ME && ME.solo)) return '';
@@ -430,7 +437,7 @@ function statsCard() {
     return '<div class="fu' + (u.on ? ' on' : '') + '"><button class="fu-h" data-a="st-user" data-id="' + u.id + '" aria-expanded="' + op + '"><span class="fu-dot"></span><span class="fu-n"><b>' + esc(u.name) + '</b><small>' + ago(u.seen, d.now) + (u.last ? ' · ' + esc(actText(lk[0], lk[1] || '')) : '') + '</small></span><span class="fu-r">' + (u.today ? u.today + ' повт.' : '—') + '</span></button>' +
       (op ? '<div class="fu-b"><p class="small muted" style="margin:0 0 6px">Пришёл: ' + new Date(u.created).toLocaleDateString('ru-RU') + ' · заходил дней: ' + u.vis + ' · дней с камерой: ' + u.days + ' · серия: ' + u.streak + ' · очки: ' + fmtN(u.xp) + '</p>' + (!acts ? '<p class="small muted" style="margin:0">Загружаю…</p>' : acts.length ? acts.map((a) => '<div class="fu-a"><span>' + (statDayOf(a.t) === statDayOf(d.now) ? hm(a.t) : new Date(a.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' ' + hm(a.t)) + '</span>' + esc(actText(a.kind, a.info)) + '</div>').join('') : '<p class="small muted" style="margin:0">Действий пока не записано.</p>') + '</div>' : '') + '</div>'; }).join('');
   return '<div class="card" id="funnel"><div class="row between"><span class="eyebrow">Воронка (видно только владельцу)</span><button class="link" data-a="st-refresh">Обновить</button></div>' +
-    '<div class="kv st-kv"><div><b>' + d.online + '</b><span>сейчас в сети</span></div><div><b>' + d.today + '</b><span>заходили сегодня</span></div><div><b>' + d.yesterday + '</b><span>вчера</span></div><div><b>' + d.trained + '</b><span>занимались сегодня</span></div><div><b>' + d.fresh + '</b><span>новых сегодня</span></div><div><b>' + d.total + '</b><span>всего участников</span></div></div>' +
+    '<div class="kv st-kv"><div><b>' + d.online + '</b><span>сейчас в сети</span></div><div><b>' + d.today + '</b><span>заходили сегодня</span></div><div><b>' + d.yesterday + '</b><span>вчера</span></div><div><b>' + d.trained + '</b><span>занимались сегодня</span></div><div><b>' + d.fresh + '</b><span>новых сегодня</span></div><div><b>' + d.total + '</b><span>всего участников</span></div></div>' + (d.pays ? '<p class="small" style="margin:-6px 0 12px">Покупок заморозки: <b>' + d.pays.n + '</b> · получено звёзд: <b>' + d.pays.s + '</b></p>' : '') +
     '<div class="fns">' + fun + '</div><span class="eyebrow" style="display:block;margin-top:14px">Участники: кто что делает</span>' + users + '<p class="small muted" style="margin:10px 0 0">Сутки считаются по московскому времени. «В сети» — был активен в последние две минуты. Лента действий пишется с этого обновления и хранится 60 дней.</p></div>';
 }
 const statDayOf = (t) => new Date(t + 180 * 60000).toISOString().slice(0, 10);
@@ -517,6 +524,31 @@ function tourShow() {
 }
 function tourStart() { if (run || !S.profile) return; TOUR.i = 0; tourShow(); }
 function tourEnd() { TOUR.i = -1; clearInterval(TOUR.t); const el = $('#tour'); if (el) el.remove(); S.set.tour = 1; save(); if (!run) render(); window.scrollTo(0, 0); }
+// Магазин заморозок: оплата звёздами Telegram
+const SHOP = { d: null, busy: false, err: '' };
+function shopShow() {
+  let el = $('#sheet'); if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
+  const d = SHOP.d, full = d && frz() >= d.max;
+  el.innerHTML = '<div class="sheet-card frz-card" role="dialog" aria-label="Заморозка серии"><span class="eyebrow">Заморозка серии</span><h3>❄ В запасе: ' + frz() + '</h3><p>Пропустил один день — заморозка сама сохранит серию, когда вернёшься на следующий. Одна штука спасает один день; два дня подряд не спасёт.</p>' +
+    (!d ? '<p class="small muted">Загружаю цены…</p>' : full ? '<p class="small muted">Запас полный: больше ' + d.max + ' штук хранить нельзя.</p>' : !d.pay ? '<p class="small muted">Оплата сейчас недоступна.</p>' :
+      '<div class="frz-packs"><button class="frz-pack" data-a="frz-buy" data-n="1"' + (SHOP.busy ? ' disabled' : '') + '><b>1 штука</b><span>' + d.prices[1] + ' ⭐</span></button><button class="frz-pack best" data-a="frz-buy" data-n="3"' + (SHOP.busy ? ' disabled' : '') + '><b>3 штуки</b><span>' + d.prices[3] + ' ⭐</span><em>выгоднее</em></button></div><p class="small muted">Оплата звёздами Telegram. Вопросы по оплате — команда /paysupport в чате с ботом.</p>') +
+    (SHOP.err ? '<p class="err">' + esc(SHOP.err) + '</p>' : '') + '<button class="btn block" data-a="how-close">Закрыть</button></div>';
+  el.hidden = false;
+}
+function shopOpen() { SHOP.err = ''; shopShow(); api('/api/freeze').then((r) => { SHOP.d = r; if ($('.frz-card')) shopShow(); }).catch(() => { SHOP.err = 'Нет связи с сервером.'; if ($('.frz-card')) shopShow(); }); }
+function shopDone(had) { // ждём, пока сервер увидит оплату
+  let tries = 0; const tick = () => api('/api/me').then((r) => { if (r.me && (r.me.freezes || 0) > had) { setMe(r.me); SHOP.busy = false; toast('Заморозки добавлены', 'В запасе: ' + r.me.freezes); if ($('.frz-card')) shopShow(); if (!run) render(); } else if (++tries < 8) setTimeout(tick, 1500); else { SHOP.busy = false; SHOP.err = 'Оплата прошла, но заморозки ещё не пришли. Открой приложение заново через минуту.'; if ($('.frz-card')) shopShow(); } }).catch(() => { if (++tries < 8) setTimeout(tick, 1500); else { SHOP.busy = false; if ($('.frz-card')) shopShow(); } });
+  tick();
+}
+async function shopBuy(n) {
+  if (SHOP.busy) return; SHOP.busy = true; SHOP.err = ''; shopShow(); const had = frz(); track('share', 'frz' + n);
+  try {
+    const r = await api('/api/freeze/invoice', { method: 'POST', body: { n } });
+    if (r.me) { setMe(r.me); SHOP.busy = false; toast('Заморозки добавлены', 'В запасе: ' + r.me.freezes); shopShow(); if (!run) render(); return; }
+    if (!r.link || !tg || !tg.openInvoice) { SHOP.busy = false; SHOP.err = 'Оплата работает только внутри Telegram.'; shopShow(); return; }
+    tg.openInvoice(r.link, (st) => { if (st === 'paid') shopDone(had); else { SHOP.busy = false; SHOP.err = st === 'failed' ? 'Оплата не прошла.' : ''; shopShow(); } });
+  } catch (e) { SHOP.busy = false; SHOP.err = e.status === 400 ? 'Запас уже полный.' : 'Не удалось открыть оплату. Попробуй ещё раз.'; shopShow(); }
+}
 // Фоновая музыка владельца: свои файлы загружаются на сервер и играют по кругу
 const musOn = () => S.set.music !== false; // включена, пока человек сам не выключит
 const MUS = { tracks: null, loading: false, i: 0, audio: null, url: null, busy: '', err: '' };
@@ -944,6 +976,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
   else if (a === 'tour-next') { if (TOUR_STEPS[TOUR.i].last || TOUR.i >= TOUR_STEPS.length - 1) tourEnd(); else { TOUR.i++; tourShow(); } }
   else if (a === 'tour-skip') tourEnd();
+  else if (a === 'frz-shop') shopOpen();
+  else if (a === 'frz-buy') shopBuy(+b.dataset.n);
   else if (a === 'view-as') { if (!realOwner()) return; asUser = b.dataset.v == null ? false : b.dataset.v === '1'; try { localStorage.setItem(KEY + '.asuser', asUser ? '1' : '0'); } catch (e) {} RB.data = null; ADMIN = null; STATS.d = null; viewChip(); render(); toast(asUser ? 'Вид участника' : 'Вид владельца', asUser ? 'Так приложение видят остальные' : 'Вернулись все твои разделы'); }
   else if (a === 'tour-start') tourStart();
   else if (a === 'tg-music') { S.set.music = !musOn(); save(); if (musOn()) musPlay(0); else { musStop(); render(); } }
@@ -1004,4 +1038,4 @@ boot(); startDemos();
   document.querySelectorAll('#bgfx .col').forEach((el) => { const half = Array.from({ length: 26 }, line).join('   '); el.textContent = half + '   ' + half; });
 })();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
-window.__kuznya = { step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
+window.__kuznya = { grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
