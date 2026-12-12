@@ -711,3 +711,6 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .tk-tip p{margin:0 0 8px}.tk-tip a{color:#5AA2FF}
 .tk-tip .tk-av{color:#D9F21C;font-weight:700}
 .tk-tip .small{color:#9A9CA6;margin:0}
+
+.bfx-ch{font:700 4.6px/1 ui-monospace,Menlo,monospace;fill:#1B1B1E;letter-spacing:.04em}
+.bfx-ct{font:700 5px/1 ui-monospace,Menlo,monospace;fill:#F2F2F6;letter-spacing:.05em}
