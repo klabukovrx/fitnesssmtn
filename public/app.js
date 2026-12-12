@@ -461,7 +461,7 @@ function bodyFx() {
       '<clipPath id="bc' + n + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/></clipPath><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + (strong ? '#3A3B42' : '#5A5B66') + '" stroke="#C9CAD4" stroke-width=".6"/><g clip-path="url(#bc' + n + ')" fill="none" stroke="#E9E9F0" stroke-width=".6" opacity="' + (strong ? .75 : .5) + '">' + art + '</g>' +
       '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="6" fill="#C9CAD4"/><text x="' + (x + 2) + '" y="' + (y + 4.6) + '" class="bfx-ch">● КАМ 0' + n + ' · ' + (strong ? 'ЛИДЕР' : 'ОТСТАЁТ') + '</text><text x="' + (x + 3) + '" y="' + (y + h - 9) + '" class="bfx-ct">[УВЕЛ. 10X]</text><text x="' + (x + 3) + '" y="' + (y + h - 3) + '" class="bfx-ct">' + GROUPS[g][0].toUpperCase() + ' · УР. ' + li.L + '</text></g>'; };
   let cams = ''; if (gs.length > 1 && (S.groups[gs[0]] || 0) > 0) { const a = gs[0], b = gs[gs.length - 1]; let ya = clamp(ZY[a][1] - 30, 150, 270), yb = clamp(ZY[b][1] - 30, 150, 270); if (Math.abs(ya - yb) < 50) { if (ya <= yb) yb = ya + 52; else ya = yb + 52; } cams = cam(a, 5, true, ya) + cam(b, 4, false, yb); }
-  const bkey = Object.keys(GROUPS).map((g) => g + ':' + lv(g).toFixed(2) + ':' + (show(g) ? 1 : 0)).join(',');
+  const male = (S.set.body || (S.profile && S.profile.sex) || 'm') !== 'f', bkey = (male ? 'm|' : 'f|') + Object.keys(GROUPS).map((g) => g + ':' + lv(g).toFixed(2) + ':' + (show(g) ? 1 : 0)).join(',');
   return '<canvas class="bodyfx bodycv" data-body="' + bkey + '" aria-hidden="true"></canvas><svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true">' +
     '<g stroke="#8A8E9A" stroke-width=".6" opacity=".7">' + ticks + '<path d="M150 14v14"/></g>' +
     '<g class="bfx-t"><text x="198" y="142" text-anchor="end">ТИП-К ' + String(lvlOf(S.xp)).padStart(2, '0') + '</text><text x="198" y="149" text-anchor="end">ЯДРО: ' + Math.round(S.xp) + '</text>' + data + '</g>' +
@@ -486,7 +486,7 @@ function viewHero() {
   const best = Math.min.apply(null, Object.keys(S.league || {}).map((k) => S.league[k]).concat([99]));
   const slot = (label, val, icon) => '<div class="slot' + (val ? '' : ' empty') + '">' + (val ? ic(icon, 26) + '<b>' + val + '</b>' : '') + '<span>' + label + '</span></div>';
   return '<div class="char"><h2 class="ch-name">' + esc(rankOf(L)) + '</h2><div class="chtabs">' + tabs + '</div>' +
-    '<div class="ch-body">' + bodyFx() + '<div class="ch-stats">' + grp + misc + '</div></div>' +
+    '<div class="ch-sex" role="group" aria-label="Фигура">' + [['m', 'Муж.'], ['f', 'Жен.']].map((x) => '<button data-a="body-sex" data-v="' + x[0] + '" aria-pressed="' + (((S.set.body || p.sex || 'm') === 'f' ? 'f' : 'm') === x[0]) + '">' + x[1] + '</button>').join('') + '</div><div class="ch-body">' + bodyFx() + '<div class="ch-stats">' + grp + misc + '</div></div>' +
     '<div class="ch-bars"><div class="ch-xp"><i style="width:' + clamp(li.pct, 2, 100) + '%"></i></div><div class="ch-line"></div><div class="row between small"><span>Уровень ' + L + ' · ' + fmtN(S.xp) + ' XP</span><span>до следующего: ' + fmtN(li.left) + '</span></div></div>' +
     '<div class="ch-h">Снаряжение</div><div class="slots">' + slot('Гиря', p.kb ? p.kb + ' кг' : '', 'bell') + slot('Серия', S.streak.n ? S.streak.n + ' дн.' : '', 'flame') + slot('Друзья', ME && ME.invited ? String(ME.invited) : '', 'team') + slot('Лига', best < 99 ? best + ' место' : '', 'crown') + '</div></div>' +
     tracks() +
@@ -822,6 +822,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'cam-exit') { if (!run) return; clearInterval(run.cd); if (run.counting) commitSet(); finishRun(false); }
   else if (a === 'cam-close') closeCam();
   else if (a === 'cam-flip') { facing = facing === 'user' ? 'environment' : 'user'; camStart().catch(() => { setHint('Вторая камера недоступна', true); }); }
+  else if (a === 'body-sex') { S.set.body = b.dataset.v; save(); render(); }
   else if (a === 'tg-fx') { S.set.fx = S.set.fx === false; save(); render(); }
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
   else if (a === 'tg-sound') { S.set.sound = !S.set.sound; save(); render(); }
