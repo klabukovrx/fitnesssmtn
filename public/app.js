@@ -451,25 +451,19 @@ function bodyFx() {
   // тело из сетки: чем прокачаннее зона, тем плотнее и ярче её линии
   const lv = (g) => { if (!g) return .25; const li = lvlInfo(S.groups[g] || 0, 20); return Math.min(1, ((li.L - 1) + li.pct / 100) / 8); };
   const show = (g) => !g || heroTab === 'all' || GROUPS[g][1] === heroTab, f1 = (n) => n.toFixed(1);
-  const part = (g, cx0, cx1, y0, y1, w0, w1, round) => { const k = lv(g), step = 4.4 - k * 2.2, nl = 4 + Math.round(k * 5), op = show(g) ? .38 + k * .6 : .12, col = g && GROUPS[g][1] === 'in' ? '#BFF3FF' : '#F2F2F6';
-    const at = (y) => { const t = (y - y0) / (y1 - y0); return [cx0 + (cx1 - cx0) * t, round ? Math.max(.6, w0 * Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2)))) : w0 + (w1 - w0) * t]; };
-    let d = ''; for (let y = y0; y <= y1 + .01; y += step) { const a = at(y); d += 'M' + f1(a[0] - a[1]) + ' ' + f1(y) + 'q' + f1(a[1]) + ' ' + f1(a[1] * .32) + ' ' + f1(a[1] * 2) + ' 0'; }
-    for (let n = 0; n <= nl; n++) { const f = Math.sin((n / nl * 2 - 1) * Math.PI / 2); for (let y = y0, first = 1; y <= y1 + .01; y += 4, first = 0) { const a = at(y); d += (first ? 'M' : 'L') + f1(a[0] + a[1] * f) + ' ' + f1(y + a[1] * .32 * (1 - f * f)); } }
-    return '<path d="' + d + '" stroke="' + col + '" stroke-opacity="' + op.toFixed(2) + '"/>'; };
-  const side = (m) => part('pull', 100 + m * 41, 100 + m * 47, 62, 124, 8, 6.5) + part('pull', 100 + m * 47, 100 + m * 53, 124, 186, 6.2, 4.4) + part('', 100 + m * 53, 100 + m * 54, 186, 204, 4.4, 2.6) + part('legs', 100 + m * 15, 100 + m * 16, 178, 250, 14.5, 10) + part('legs', 100 + m * 16, 100 + m * 17, 250, 318, 9.5, 5.5);
   let ticks = ''; for (let y = 20; y < 330; y += 44) ticks += '<path d="M190 ' + y + 'h8"/>';
   let data = ''; const r = Object.keys(GROUPS).map((g) => Math.round(S.groups[g] || 0)); for (let n = 0; n < 9; n++) data += '<text x="198" y="' + (70 + n * 7) + '" text-anchor="end">' + String((r[n % 5] * (n + 3) + 7919 * (n + 1)) % 100000000).padStart(8, '0').replace(/0/g, n % 2 ? ' ' : '0') + '</text>';
   // окна-увеличители: самая сильная и самая отстающая зона
-  const ZY = { push: [100, 80], pull: [149, 112], core: [100, 127], stab: [100, 165], legs: [116, 236] }, gs = Object.keys(GROUPS).filter((g) => show(g)).sort((a, b) => (S.groups[b] || 0) - (S.groups[a] || 0));
+  const ZY = { push: [112, 80], pull: [140, 112], core: [100, 127], stab: [112, 165], legs: [116, 236] }, gs = Object.keys(GROUPS).filter((g) => show(g)).sort((a, b) => (S.groups[b] || 0) - (S.groups[a] || 0));
   const cam = (g, n, strong, y) => { const z = ZY[g], li = lvlInfo(S.groups[g] || 0, 20), x = 108, w = 90, h = 44; let art = '';
     if (strong) for (let i = 1; i < 9; i++) art += '<ellipse cx="' + (x + 58) + '" cy="' + (y + 27) + '" rx="' + i * 5 + '" ry="' + f1(i * 3.6) + '"/>'; else for (let i = 0; i < 5; i++) art += '<path d="M' + x + ' ' + (y + 14 + i * 9) + 'q' + (30 + i * 6) + ' ' + (-18 + i * 3) + ' ' + w + ' ' + (4 - i * 5) + '"/>';
     return '<g class="bfx-cam"><path d="M' + z[0] + ' ' + z[1] + 'L' + (x + 4) + ' ' + (y + h / 2) + '" stroke="#F2F2F6" stroke-width=".5" stroke-dasharray="1.5 1.5"/><rect x="' + (z[0] - 2) + '" y="' + (z[1] - 2) + '" width="4" height="4" fill="none" stroke="#F2F2F6" stroke-width=".6"/>' +
       '<clipPath id="bc' + n + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/></clipPath><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + (strong ? '#3A3B42' : '#5A5B66') + '" stroke="#C9CAD4" stroke-width=".6"/><g clip-path="url(#bc' + n + ')" fill="none" stroke="#E9E9F0" stroke-width=".6" opacity="' + (strong ? .75 : .5) + '">' + art + '</g>' +
       '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="6" fill="#C9CAD4"/><text x="' + (x + 2) + '" y="' + (y + 4.6) + '" class="bfx-ch">● КАМ 0' + n + ' · ' + (strong ? 'ЛИДЕР' : 'ОТСТАЁТ') + '</text><text x="' + (x + 3) + '" y="' + (y + h - 9) + '" class="bfx-ct">[УВЕЛ. 10X]</text><text x="' + (x + 3) + '" y="' + (y + h - 3) + '" class="bfx-ct">' + GROUPS[g][0].toUpperCase() + ' · УР. ' + li.L + '</text></g>'; };
   let cams = ''; if (gs.length > 1 && (S.groups[gs[0]] || 0) > 0) { const a = gs[0], b = gs[gs.length - 1]; let ya = clamp(ZY[a][1] - 30, 150, 270), yb = clamp(ZY[b][1] - 30, 150, 270); if (Math.abs(ya - yb) < 50) { if (ya <= yb) yb = ya + 52; else ya = yb + 52; } cams = cam(a, 5, true, ya) + cam(b, 4, false, yb); }
-  return '<svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true"><g fill="none" stroke-width=".45" stroke-linecap="round">' +
-    part('', 100, 100, 6, 46, 15, 15, 1) + part('', 100, 100, 46, 57, 7, 8.5) + part('push', 100, 100, 57, 104, 36, 29) + part('core', 100, 100, 104, 150, 28.5, 25) + part('stab', 100, 100, 150, 180, 25.5, 31) + side(-1) + side(1) +
-    '</g><g stroke="#8A8E9A" stroke-width=".6" opacity=".7">' + ticks + '<path d="M150 14v14"/></g>' +
+  const bkey = Object.keys(GROUPS).map((g) => g + ':' + lv(g).toFixed(2) + ':' + (show(g) ? 1 : 0)).join(',');
+  return '<canvas class="bodyfx bodycv" data-body="' + bkey + '" aria-hidden="true"></canvas><svg class="bodyfx" viewBox="0 0 200 330" aria-hidden="true">' +
+    '<g stroke="#8A8E9A" stroke-width=".6" opacity=".7">' + ticks + '<path d="M150 14v14"/></g>' +
     '<g class="bfx-t"><text x="198" y="142" text-anchor="end">ТИП-К ' + String(lvlOf(S.xp)).padStart(2, '0') + '</text><text x="198" y="149" text-anchor="end">ЯДРО: ' + Math.round(S.xp) + '</text>' + data + '</g>' +
     '<g fill="#F2F2F6" opacity=".85"><rect x="186" y="34" width="4" height="4"/><rect x="183" y="39" width="10" height="3"/><rect x="183" y="43" width="2" height="8"/><rect x="191" y="43" width="2" height="8"/><rect x="186" y="43" width="4" height="7"/><rect x="186" y="51" width="1.5" height="7"/><rect x="188.5" y="51" width="1.5" height="7"/></g>' + cams + '</svg>';
 }

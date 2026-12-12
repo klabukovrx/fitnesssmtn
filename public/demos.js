@@ -188,13 +188,55 @@ function drawStage(cv, t) {
   g.strokeStyle = '#0E0E10'; g.lineWidth = 1.2; [[-12, 52, 70], [-10, 20, 56], [12, 124, 108], [10, 150, 122]].forEach((c) => { g.beginPath(); g.moveTo(cx + c[0], cy - 6); g.quadraticCurveTo(c[2], cy - 26, c[1], fl); g.stroke(); });
   g.fillStyle = '#0E0E10'; g.fillRect(20, fl - 1, 132, 1);
 }
+// Тело из плотной сетки: силуэт задан профилями ширины, линии светлеют и темнеют по форме
+const crv = (pts) => (y) => { let i = 0; while (i < pts.length - 2 && y > pts[i + 1][0]) i++; const p1 = pts[i], p2 = pts[i + 1], p0 = pts[i - 1] || p1, p3 = pts[i + 2] || p2, t = Math.max(0, Math.min(1, (y - p1[0]) / (p2[0] - p1[0]))), t2 = t * t, t3 = t2 * t;
+  return .5 * (2 * p1[1] + (p2[1] - p0[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (3 * p1[1] - p0[1] - 3 * p2[1] + p3[1]) * t3); };
+const G = (x, c, w) => Math.exp(-((x - c) / w) * ((x - c) / w));
+function drawBody(cv) {
+  const key = cv.dataset.body; if (cv._k === key) return; cv._k = key;
+  const SC = 3, W = 200, H = 330; cv.width = W * SC; cv.height = H * SC;
+  const g = cv.getContext('2d'); g.setTransform(SC, 0, 0, SC, 0, 0); g.clearRect(0, 0, W, H);
+  const lv = {}, sh = {}; key.split(',').forEach((x) => { const a = x.split(':'); lv[a[0]] = +a[1]; sh[a[0]] = a[2] === '1'; });
+  const haze = g.createRadialGradient(118, 232, 6, 118, 232, 110); haze.addColorStop(0, 'rgba(196,138,78,.26)'); haze.addColorStop(1, 'rgba(196,138,78,0)'); g.fillStyle = haze; g.fillRect(0, 0, W, H);
+  g.lineWidth = .34; g.lineCap = 'round';
+  const light = (f) => { const z = Math.sqrt(Math.max(0, 1 - f * f)); return .1 + .9 * Math.pow(Math.max(0, f * -.55 + z * .84), 1.8) + .85 * f * f * f * f; };
+  const part = (P) => {
+    const grp = (y) => (typeof P.g === 'function' ? P.g(y) : P.g), base = (y) => { const q = grp(y); if (!q) return [.8, '236,238,250', 1.5]; const k = lv[q] || 0, on = sh[q]; return [on ? .7 + k * .3 : .13, q === 'core' || q === 'stab' ? '214,244,255' : '240,241,252', 1.9 - k * .7]; };
+    const pt = (f, y) => { const w = Math.max(.2, P.w(y)); return [P.cx(y) + w * f, y + P.bow * w * Math.sqrt(Math.max(0, 1 - f * f)) + (P.dy ? P.dy(f, y) : 0)]; };
+    const seg = (a, b, f, y) => { const B = base(y), al = Math.min(1, B[0] * light(f) * (P.sh ? P.sh(f, y) : 1)); if (al < .03) return; g.strokeStyle = 'rgba(' + B[1] + ',' + al.toFixed(3) + ')'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+    const N = P.n || 14;
+    for (let y = P.y0; y <= P.y1; y += base(y)[2]) { let prev = pt(-1, y); for (let i = 1; i <= N; i++) { const f = Math.sin((i / N - .5) * Math.PI), fm = Math.sin(((i - .5) / N - .5) * Math.PI), cur = pt(f, y); seg(prev, cur, fm, y); prev = cur; } }
+    const nl = P.nl || 12;
+    for (let j = 0; j <= nl; j++) { const f = Math.sin((j / nl - .5) * Math.PI); let prev = pt(f, P.y0); for (let y = P.y0 + 1.5; y <= P.y1 + .01; y += 1.5) { const cur = pt(f, y); seg(prev, cur, f, y - .75); prev = cur; } }
+  };
+  const C = (v) => () => v;
+  // туловище
+  part({ g: (y) => (y < 104 ? 'push' : y < 150 ? 'core' : 'stab'), y0: 55, y1: 186, n: 30, nl: 40, bow: .2, cx: C(100),
+    w: crv([[55, 9], [58, 24], [62, 32], [70, 33.5], [80, 31], [90, 28.5], [108, 24.5], [122, 22.5], [136, 24.5], [152, 29], [166, 31.5], [178, 31], [186, 27]]),
+    dy: (f, y) => 2.6 * G(y, 84, 10) * G(Math.abs(f), .45, .28) + 1.6 * G(y, 166, 9) * G(Math.abs(f), .5, .3),
+    sh: (f, y) => { const a = Math.abs(f); let m = 1 - .75 * G(f, 0, .04); m *= 1 - .7 * G(y, 93 + 4 * f * f, 2.6) * (a < .85 ? 1 : 0); m *= 1 + .9 * G(y, 80, 8) * G(a, .45, .26); [110, 122, 134].forEach((c) => { m *= 1 - .6 * G(y, c, 1.7) * (a < .5 ? 1 : 0); m *= 1 + .35 * G(y, c + 6, 3.4) * G(a, .25, .16); }); m *= 1 - .55 * G(a, .5, .05) * (y > 104 && y < 146 ? 1 : 0); m *= 1 + .7 * G(y, 61 + 3 * a, 1.4) * (a > .1 ? 1 : 0); m *= 1 - .65 * G(y, 150 + (1 - a) * 24, 2.6) * (y > 146 ? 1 : 0); m *= 1 - .7 * G(y, 141, 2) * G(f, 0, .06); return m; } });
+  // голова и шея
+  part({ g: '', y0: 5, y1: 45, n: 20, nl: 24, bow: .16, cx: C(100), w: crv([[5, 1], [8, 9], [15, 13.6], [25, 14], [33, 12.6], [39, 9.8], [45, 6.4]]),
+    sh: (f, y) => { const a = Math.abs(f); return (1 - .55 * G(y, 25, 2.2) * (a > .12 && a < .8 ? 1 : 0)) * (1 + .6 * G(f, 0, .08) * G(y, 29, 4)) * (1 - .45 * G(y, 36.5, 1) * (a < .32 ? 1 : 0)) * (1 + .25 * G(y, 9, 5)); } });
+  part({ g: '', y0: 43, y1: 57, n: 12, nl: 12, bow: .25, cx: C(100), w: crv([[43, 6.4], [50, 6.1], [57, 8.6]]), sh: (f) => 1 - .4 * G(Math.abs(f), .45, .1) });
+  [-1, 1].forEach((m) => {
+    const ax = crv([[57, 31.5], [90, 38], [122, 41.5], [150, 44.5], [186, 48], [208, 50]]), lx = crv([[172, 16], [210, 16.6], [250, 15.6], [290, 15], [324, 14.4]]);
+    // рука с кистью
+    part({ g: (y) => (y < 186 ? 'pull' : ''), y0: 57.5, y1: 208, n: 12, nl: 14, bow: .3, cx: (y) => 100 + m * ax(y), w: crv([[57, .4], [59, 5.5], [63, 8.6], [72, 9.6], [90, 7.6], [108, 7], [120, 6], [130, 7.1], [150, 6], [176, 4.2], [186, 5.3], [198, 4.6], [208, 1.6]]),
+      sh: (f, y) => (1 - .4 * G(y, 121, 2)) * (1 + .45 * G(y, 70, 6)) * (1 - .35 * G(f, m * .1, .06) * (y > 126 && y < 172 ? 1 : 0)) });
+    // нога со стопой
+    part({ g: 'legs', y0: 172, y1: 325, n: 18, nl: 22, bow: .22, cx: (y) => 100 + m * lx(y), w: crv([[172, 13], [182, 15.6], [200, 15], [225, 12.5], [246, 9.9], [254, 9.6], [270, 10.8], [290, 8], [308, 5.6], [316, 6], [325, 7.6]]),
+      dy: (f, y) => 1.4 * Math.sin((y - 246) / 4) * G(y, 246, 7) * G(f, 0, .6),
+      sh: (f, y) => (1 + .9 * G(y, 246, 5) * G(f, 0, .5)) * (1 + .5 * G(y, 205, 22) * G(f, m * -.25, .3)) * (1 + .5 * G(y, 272, 12) * G(f, m * .35, .3)) * (1 - .55 * G(f, m * .2, .06) * (y < 236 ? 1 : 0)) * (1 + .45 * G(f, m * -.15, .07) * (y > 258 && y < 306 ? 1 : 0)) * (1 - .3 * G(y, 239, 1.6)) * (1 - .3 * G(y, 255, 1.6)) });
+  });
+}
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
 let started = false;
 export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-stage]').forEach((cv) => { if (cv.offsetParent !== null) drawStage(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-dunes]').forEach((cv) => { if (cv.offsetParent !== null) drawDunes(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-strata]').forEach((cv) => { if (cv.offsetParent !== null) drawStrata(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-stage]').forEach((cv) => { if (cv.offsetParent !== null) drawStage(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-body]').forEach((cv) => { if (cv.offsetParent !== null) drawBody(cv); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';
