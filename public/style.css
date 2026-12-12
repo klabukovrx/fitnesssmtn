@@ -765,3 +765,11 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 @keyframes logoSpin{from{transform:translateX(-50%) rotate(0)}to{transform:translateX(-50%) rotate(360deg)}}
 @keyframes logoIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.boot-logo{animation:none}}
+
+/* Запуск в стиле чертежа */
+.bootfx{background-color:#173F96;background-image:linear-gradient(#2F62C8 2px,transparent 2px),linear-gradient(90deg,#2F62C8 2px,transparent 2px),linear-gradient(#1D4AA8 1px,transparent 1px),linear-gradient(90deg,#1D4AA8 1px,transparent 1px);background-size:64px 64px,64px 64px,16px 16px,16px 16px}
+.bootfx .dunes{mix-blend-mode:screen;opacity:.8}
+.bootfx .fr{background-color:rgba(23,63,150,.6);border-color:#EAF2FF}
+.bootfx .fr-head{background:rgba(23,63,150,.6);border-color:#EAF2FF}
+.bootfx .frames,.bootfx .fr-cap{color:#EAF2FF}
+.boot-logo{border:1px solid #EAF2FF}

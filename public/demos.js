@@ -135,17 +135,17 @@ let grains = null, logoPts = null, logoAsk = false;
 function loadLogoPts() {
   if (logoAsk) return; logoAsk = true;
   const im = new Image(); im.onload = () => { try { const n = 132, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.drawImage(im, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data, r = hash('logo'), out = [];
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, l = (d[o] + d[o + 1] + d[o + 2]) / 3; if (l > 70 && r() < .25 + l / 340) out.push([x / n - .5, y / n - .5, l, d[o] > d[o + 1] * 1.5 ? 1 : 0, r(), r()]); }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, l = (d[o] + d[o + 1] + d[o + 2]) / 3; if (l > 70 && r() < .25 + l / 340) out.push([x / n - .5, y / n - .5, l, r() < .05 ? 1 : 0, r(), r()]); }
     logoPts = out; } catch (e) { logoPts = []; } };
-  im.onerror = () => { logoPts = []; }; im.src = '/logo-mark.png';
+  im.onerror = () => { logoPts = []; }; im.src = '/logo-pts.png';
 }
 function drawDunes(cv, t) {
   const W = 300, H = 600; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   if (!grains) { const r = hash('dunes'); grains = Array.from({ length: 16000 }, () => [r() * 150, r() * 300, r(), r()]); }
   loadLogoPts(); if (cv._t0 == null) cv._t0 = t;
-  const g = cv.getContext('2d'), s = t / 1000, age = (t - cv._t0) / 1000; g.fillStyle = '#0B0B0D'; g.fillRect(0, 0, W, H);
+  const g = cv.getContext('2d'), s = t / 1000, age = (t - cv._t0) / 1000; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
   const img = g.getImageData(0, 0, W, H), px = img.data;
-  const put = (o, c, w, org) => { if (org) { px[o] = Math.min(255, px[o] + 255 * w); px[o + 1] = Math.min(255, px[o + 1] + 120 * w); px[o + 2] = Math.min(255, px[o + 2] + 60 * w); } else { px[o] = Math.min(255, px[o] + c * w); px[o + 1] = Math.min(255, px[o + 1] + c * w); px[o + 2] = Math.min(255, px[o + 2] + (c + 6) * w); } };
+  const put = (o, c, w, org) => { if (org) { px[o] = Math.min(255, px[o] + 150 * w); px[o + 1] = Math.min(255, px[o + 1] + 232 * w); px[o + 2] = Math.min(255, px[o + 2] + 255 * w); } else { px[o] = Math.min(255, px[o] + c * w); px[o + 1] = Math.min(255, px[o + 1] + c * w); px[o + 2] = Math.min(255, px[o + 2] + (c + 6) * w); } };
   // крупинки-дюны: плавно плывут вбок, каждая — квадратик 2×2 с мягким краем
   for (let i = 0; i < grains.length; i++) { const p = grains[i], y = p[1]; const x = (p[0] + s * (2 + p[3] * 4)) % 150;
     let dens = .015; for (let k = 0; k < 5; k++) { const ry = 30 + k * 58 + Math.sin(x * .035 + k * 1.9 + s * .18) * 22 + Math.sin(x * .09 + k + s * .1) * 7, dy = y - ry; dens += dy > 0 ? Math.exp(-dy / 20) * 1.1 : Math.exp(dy / 2.5) * 1.1; }
