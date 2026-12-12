@@ -153,7 +153,7 @@ function drawDunes(cv, t) {
     const tw = .55 + .45 * Math.sin(s * 2.4 + p[3] * 40), c = (120 + 135 * tw * p[3]) * vis, X = x * 2, x0 = Math.floor(X), fx = X - x0, org = p[3] > .988;
     for (let r2 = 0; r2 < 2; r2++) { const row = (Math.floor(y) * 2 + r2) * W; put((row + x0) * 4, c, 1 - fx, org); put((row + (x0 + 1) % W) * 4, c, 1, org); put((row + (x0 + 2) % W) * 4, c, fx, org); } }
   // частицы слетаются в кольцо логотипа, затем уступают место чёткой картинке
-  if (logoPts && logoPts.length && cv.clientWidth) { const sx = W / cv.clientWidth, sy = H / cv.clientHeight, cxp = W / 2, cyp = (cv.clientHeight * .1 + 75) * sy, szx = 150 * sx, szy = 150 * sy, fade = Math.max(0, Math.min(1, 1 - (age - 2.0) / .7));
+  if (logoPts && logoPts.length && cv.clientWidth) { const sx = W / cv.clientWidth, sy = H / cv.clientHeight, cxp = W / 2, cyp = (cv.dataset.cy ? cv.clientHeight * +cv.dataset.cy : cv.clientHeight * .1 + 75) * sy, szx = 150 * sx, szy = 150 * sy, fade = Math.max(0, Math.min(1, 1 - (age - 2.0) / .7));
     if (fade > 0) for (let i = 0; i < logoPts.length; i++) { const q = logoPts[i], k = Math.max(0, Math.min(1, (age - .15 - q[4] * .55) / 1.15)), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       const tx = cxp + q[0] * szx, ty = cyp + q[1] * szy, a0 = q[5] * 6.283, rad = (.45 + q[4] * .75) * H * .5, bx = cxp + Math.cos(a0) * rad * .8, by = cyp + H * .22 + Math.sin(a0) * rad * .6;
       const sw = (1 - e) * 34 * Math.sin(k * 5 + q[5] * 6), x = bx + (tx - bx) * e + Math.cos(a0 + 1.6) * sw, y = by + (ty - by) * e + Math.sin(a0 + 1.6) * sw;

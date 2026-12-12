@@ -980,6 +980,16 @@ async function boot() {
   track('open'); viewChip();
   if (S.profile && S.set.tour === 0 && !$('#onb')) tourStart();
 }
+// Анимация входа: частицы собирают знак, затем заставка уезжает вверх, а экран приложения выезжает по частям
+(function splash() {
+  const sp = $('#splash'); if (!sp) return;
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches, quick = /[?&]nosplash/.test(location.search);
+  let done = false;
+  const out = () => { if (done) return; done = true; sp.classList.add('out'); document.body.classList.add('enter'); setTimeout(() => sp.remove(), calm ? 250 : 700); setTimeout(() => document.body.classList.remove('enter'), 1700); };
+  if (quick) { done = true; sp.remove(); return; }
+  sp.addEventListener('pointerdown', out);
+  setTimeout(out, calm ? 700 : 3000);
+})();
 boot(); startDemos();
 (() => { // столбцы «данных» на фоне: случайные служебные строки, смысла не несут
   const words = ['REP', 'SET', 'XP', 'POSE', 'KNEE', 'HIP', 'CORE', 'SYNC', 'LVL', 'CAM', 'OK', 'RUN'], rnd = (n) => Math.floor(Math.random() * n);

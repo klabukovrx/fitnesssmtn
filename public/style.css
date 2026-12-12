@@ -821,3 +821,20 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .ch-sex.vw{position:static;margin:0}
 #asUser{position:fixed;z-index:45;left:50%;transform:translateX(-50%);bottom:calc(74px + var(--safe-b));padding:7px 12px;background:#0B0A3C;border:1px solid var(--fire);color:var(--fire);font:600 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase}
 #asUser[hidden]{display:none}
+
+/* Анимация входа */
+#splash{z-index:90;display:block;padding:0}
+#splash .boot-logo{top:calc(42% - 75px)}
+.sp-name{position:absolute;left:0;right:0;top:calc(42% + 100px);text-align:center;font-family:var(--display);font-weight:900;font-size:30px;letter-spacing:.34em;padding-left:.34em;color:#EAF2FF;opacity:0;animation:spName .7s ease-out 2s both}
+.sp-bar{position:absolute;left:30%;right:30%;top:calc(42% + 150px);height:2px;background:rgba(234,242,255,.25);overflow:hidden}
+.sp-bar::after{content:"";position:absolute;inset:0;background:#EAF2FF;transform-origin:left;animation:spBar 2.9s cubic-bezier(.3,0,.2,1) both}
+@keyframes spName{from{opacity:0;letter-spacing:.8em}to{opacity:1;letter-spacing:.34em}}
+@keyframes spBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#splash.out{animation:spOut .65s cubic-bezier(.7,0,.25,1) forwards;pointer-events:none}
+@keyframes spOut{from{clip-path:inset(0 0 0 0);opacity:1}to{clip-path:inset(0 0 100% 0);opacity:.6}}
+body.enter #app>*{animation:enRise .55s cubic-bezier(.2,.7,.2,1) both}
+body.enter #app>*:nth-child(2){animation-delay:.08s}body.enter #app>*:nth-child(3){animation-delay:.16s}body.enter #app>*:nth-child(4){animation-delay:.24s}body.enter #app>*:nth-child(n+5){animation-delay:.32s}
+body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
+@keyframes enRise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes enTabs{from{transform:translateY(110%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){#splash.out{animation:none;opacity:0;transition:opacity .2s}body.enter #app>*,body.enter #tabs{animation:none}.sp-name{animation:none;opacity:1}.sp-bar::after{animation:none}}
