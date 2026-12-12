@@ -779,3 +779,22 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .mus-t{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:5px 0;font-size:13px}
 .mus-t span{overflow-wrap:anywhere}
 .mus-t.on span{color:var(--fire)}
+
+/* Воронка и активность участников (карточка владельца) */
+.st-kv{grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0 14px}
+.fn{margin:9px 0}
+.fn-h{display:flex;justify-content:space-between;gap:10px;font-size:13.5px}
+.fn-h b{font-family:var(--mono);white-space:nowrap}
+.fn-h em{font-style:normal;color:var(--muted);font-weight:400}
+.fn i{display:block;height:8px;background:rgba(255,255,255,.1);margin-top:4px}
+.fn u{display:block;height:100%;background:var(--fire)}
+.fu{border-top:1px solid var(--line)}
+.fu-h{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;padding:10px 0;text-align:left}
+.fu-dot{width:8px;height:8px;border-radius:50%!important;background:#5A5E78}
+.fu.on .fu-dot{background:var(--good);box-shadow:0 0 6px var(--good)}
+.fu-n b{display:block;font-size:14.5px;overflow-wrap:anywhere}
+.fu-n small{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.fu-r{font-family:var(--mono);font-size:12.5px;color:var(--fire);white-space:nowrap}
+.fu-b{padding:0 0 12px 20px}
+.fu-a{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;font-size:12.5px;padding:3px 0}
+.fu-a span{font-family:var(--mono);color:var(--muted)}

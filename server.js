@@ -29,7 +29,20 @@ for (const col of ['referred_by INTEGER', 'ref_rewarded INTEGER NOT NULL DEFAULT
 db.exec('CREATE TABLE IF NOT EXISTS gifts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, xp INTEGER NOT NULL, text TEXT NOT NULL)');
 for (const col of ['tz INTEGER', 'tz_t INTEGER NOT NULL DEFAULT 0', 'last_t INTEGER NOT NULL DEFAULT 0', 'flags INTEGER NOT NULL DEFAULT 0', "flag_note TEXT NOT NULL DEFAULT ''"]) { try { db.exec('ALTER TABLE users ADD COLUMN ' + col); } catch (e) {} }
 db.exec('CREATE TABLE IF NOT EXISTS claims (user_id INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (user_id, key))');
+// Учёт активности для владельца: последние действия, посещения по дням, отметка «был в сети»
+db.exec("CREATE TABLE IF NOT EXISTS acts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, t INTEGER NOT NULL, kind TEXT NOT NULL, info TEXT NOT NULL DEFAULT '')");
+db.exec('CREATE INDEX IF NOT EXISTS acts_user ON acts (user_id, id)');
+db.exec('CREATE TABLE IF NOT EXISTS visits (user_id INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (user_id, day))');
+try { db.exec('ALTER TABLE users ADD COLUMN seen_t INTEGER NOT NULL DEFAULT 0'); } catch (e) {}
+db.prepare('DELETE FROM acts WHERE t < ?').run(Date.now() - 60 * 864e5);
+const STAT_TZ = Number.isFinite(Number(process.env.STAT_TZ_MIN)) ? Number(process.env.STAT_TZ_MIN) : 180; // сутки в статистике считаются по московскому времени
+const statDay = (t) => new Date(t + STAT_TZ * 60000).toISOString().slice(0, 10);
+const TRACK = new Set(['open', 'tab', 'cam', 'how', 'onb', 'share', 'invite']);
 const q = {
+  touch: db.prepare('UPDATE users SET seen_t = ? WHERE id = ?'),
+  visit: db.prepare('INSERT OR IGNORE INTO visits (user_id, day) VALUES (?, ?)'),
+  act: db.prepare('INSERT INTO acts (user_id, t, kind, info) VALUES (?, ?, ?, ?)'),
+  userActs: db.prepare('SELECT t, kind, info FROM acts WHERE user_id = ? ORDER BY id DESC LIMIT 80'),
   claim: db.prepare('INSERT OR IGNORE INTO claims (user_id, key) VALUES (?, ?)'),
   claimCount: db.prepare('SELECT COUNT(*) n FROM claims WHERE user_id = ? AND key LIKE ?'),
   delClaims: db.prepare('DELETE FROM claims WHERE user_id = ?'),
@@ -148,6 +161,7 @@ async function api(req, res, url) {
   if (!BOT_TOKEN && !DEV) return send(res, 503, { error: 'no_bot_token' });
   const me = auth(req);
   if (!me) return send(res, 401, { error: 'auth' });
+  { const now = Date.now(); if (now - (me.seen_t || 0) > 30000) { q.touch.run(now, me.id); q.visit.run(me.id, statDay(now)); } }
   const pub = (u) => ({ id: u.id, name: u.name, owner: !!u.is_owner, xp: u.xp, streak: u.streak, streakLast: u.streak_last, invited: q.invited.get(u.id).n, users: u.is_owner ? q.count.get().n : undefined });
   const takeGifts = () => { const g = q.gifts.all(me.id); if (g.length) q.delGifts.run(me.id); return g.map((x) => ({ xp: x.xp, text: x.text })); };
 
@@ -206,7 +220,7 @@ async function api(req, res, url) {
         if (why) q.flag.run((day + ' ' + why).slice(0, 120), u.id);
         q.setLast.run(t, u.id);
         if (ok <= 0) continue;
-        q.addReps.run(u.id, day, ex, ok);
+        q.addReps.run(u.id, day, ex, ok); q.act.run(u.id, now, 'reps', ex + ':' + ok);
         if (addPoints(u.id, day, ok * rule.pts) === 0) q.flag.run(day + ' дневной потолок очков', u.id);
         if (day > u.streak_last) { // ударный режим считает сервер и только по подходам с камерой
           const streak = u.streak_last === dayShift(day, -1) ? u.streak + 1 : 1;
@@ -217,7 +231,7 @@ async function api(req, res, url) {
           q.refDone.run(u.id); q.gift.run(u.referred_by, 200, 'Друг ' + u.name + ' втянулся в тренировки'); q.gift.run(u.id, 100, 'Бонус за вход по приглашению');
           addPoints(u.referred_by, userDay(q.user.get(u.referred_by), NaN, now), 200); addPoints(u.id, day, 100);
         }
-      } else if (kind) { // бонусы: каждый не чаще положенного и только при настоящей активности с камерой
+      } else if (kind) { if (['quest', 'done', 'boss', 'league'].includes(kind)) q.act.run(u.id, now, kind, ''); // бонусы: каждый не чаще положенного и только при настоящей активности с камерой
         const dayPts = (q.dayPts.get(u.id, day) || { xp: 0 }).xp, wk = mondayOf(day);
         if (kind === 'quest' && dayPts >= 20 && q.claimCount.get(u.id, 'quest:' + day + ':%').n < 3 && q.claim.run(u.id, 'quest:' + day + ':' + String(it.q || '').slice(0, 20)).changes) addPoints(u.id, day, 40);
         else if (kind === 'done' && dayPts >= 60 && q.claim.run(u.id, 'done:' + day).changes) addPoints(u.id, day, 100);
@@ -237,6 +251,34 @@ async function api(req, res, url) {
     if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
     const b = await body(req); q.hide.run(b.hidden ? 1 : 0, Number(b.id) || 0);
     return send(res, 200, { ok: true });
+  }
+  if (p === '/api/track' && req.method === 'POST') { // действия в приложении и отметка «я в сети»
+    const b = await body(req), now = Date.now(), items = Array.isArray(b.items) ? b.items.slice(0, 20) : [];
+    q.touch.run(now, me.id); q.visit.run(me.id, statDay(now));
+    for (const it of items) { const k = String(it.k || ''); if (TRACK.has(k)) q.act.run(me.id, now, k, String(it.i || '').slice(0, 40)); }
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/admin/stats' && req.method === 'GET') {
+    if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
+    const now = Date.now(), day = statDay(now), yd = statDay(now - 864e5), dayStart = Date.parse(day + 'T00:00:00Z') - STAT_TZ * 60000;
+    const n = (sql, ...a) => db.prepare(sql).get(...a).n;
+    const REPD = '(SELECT COUNT(DISTINCT day) FROM reps r WHERE r.user_id = users.id)';
+    const funnel = [
+      ['Открыли приложение', n('SELECT COUNT(*) n FROM users')],
+      ['Заполнили анкету', n("SELECT COUNT(*) n FROM users WHERE state LIKE '%\"profile\":{%' OR id IN (SELECT user_id FROM acts WHERE kind = 'onb')")],
+      ['Запустили тренировку', n("SELECT COUNT(*) n FROM users WHERE id IN (SELECT user_id FROM acts WHERE kind = 'cam') OR id IN (SELECT user_id FROM reps)")],
+      ['Сделали повтор с камерой', n('SELECT COUNT(DISTINCT user_id) n FROM reps')],
+      ['Вернулись на другой день', n('SELECT COUNT(*) n FROM users WHERE (SELECT COUNT(*) FROM visits v WHERE v.user_id = users.id) >= 2 OR ' + REPD + ' >= 2')],
+      ['Занимались 7 дней и больше', n('SELECT COUNT(*) n FROM users WHERE ' + REPD + ' >= 7')],
+    ];
+    const users = db.prepare("SELECT id, name, username, created_at, seen_t, xp, streak, (SELECT COALESCE(SUM(amount), 0) FROM reps WHERE user_id = users.id AND day = ?) today, " + REPD + " days, (SELECT COUNT(*) FROM visits v WHERE v.user_id = users.id) vis, (SELECT kind || '|' || info FROM acts WHERE user_id = users.id ORDER BY id DESC LIMIT 1) last FROM users ORDER BY seen_t DESC, created_at DESC LIMIT 200").all(day);
+    return send(res, 200, { now, online: n('SELECT COUNT(*) n FROM users WHERE seen_t > ?', now - 150000), today: n('SELECT COUNT(*) n FROM visits WHERE day = ?', day), yesterday: n('SELECT COUNT(*) n FROM visits WHERE day = ?', yd),
+      total: funnel[0][1], fresh: n('SELECT COUNT(*) n FROM users WHERE created_at >= ?', dayStart), trained: n('SELECT COUNT(DISTINCT user_id) n FROM reps WHERE day = ?', day), funnel,
+      users: users.map((u) => ({ id: u.id, name: u.name, un: u.username || '', created: u.created_at, seen: u.seen_t, on: u.seen_t > now - 150000, xp: u.xp, streak: u.streak, today: u.today, days: u.days, vis: u.vis, last: u.last || '' })) });
+  }
+  if (p === '/api/admin/user' && req.method === 'GET') {
+    if (!me.is_owner) return send(res, 403, { error: 'owner_only' });
+    return send(res, 200, { acts: q.userActs.all(Number(url.searchParams.get('id')) || 0) });
   }
   if (p === '/api/admin/users' && req.method === 'GET') {
     if (!me.is_owner) return send(res, 403, { error: 'owner_only' });

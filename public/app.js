@@ -18,6 +18,11 @@ async function api(path, opt = {}) {
   if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }
+// Что делает участник: короткие отметки для владельца и сигнал «я в сети» раз в минуту
+const TRK = []; let trkTimer = 0;
+function trkFlush() { trkTimer = 0; if (!online || (ME && ME.solo)) { TRK.length = 0; return; } const items = TRK.splice(0, 20); api('/api/track', { method: 'POST', body: { items } }).catch(() => {}); }
+function track(k, i) { TRK.push({ k, i: i == null ? '' : String(i) }); if (!trkTimer) trkTimer = setTimeout(trkFlush, 3000); }
+setInterval(() => { if (!document.hidden && !trkTimer) trkFlush(); }, 60000);
 // Очередь результатов для рейтинга: переживает обрыв сети.
 let outbox = []; try { outbox = JSON.parse(localStorage.getItem(KEY + '.out') || '[]'); } catch (e) {}
 let sending = false;
@@ -34,6 +39,7 @@ function takeGifts(list) { (list || []).forEach((g) => { if (!S.profile || !(g.x
 // Ссылка на приложение с меткой пригласившего. Без имени бота остаётся адрес сайта.
 const appLink = () => (BOT ? 'https://t.me/' + BOT + '?startapp=ref' + (ME && ME.id ? ME.id : '') : location.origin);
 function share(text) {
+  track(text === INVITE_TEXT ? 'invite' : 'share');
   const link = appLink(), u = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
   haptic('light');
   try { if (tg && tg.initData && tg.openTelegramLink) { tg.openTelegramLink(u); return; } } catch (e) {}
@@ -397,9 +403,27 @@ function viewRank() {
     (streak ? '' : '<div class="seg">' + per.map((x) => '<button data-a="rb-per" data-v="' + x[0] + '" aria-pressed="' + (x[0] === RB.period) + '">' + x[1] + '</button>').join('') + '</div>') +
     '<div class="card" style="padding:6px 14px">' + (RB.err ? '<p class="err">' + esc(RB.err) + '</p>' : !d ? frameFx(1, 'Поиск соперников', 'flat') : rows ? lead + rows : '<p class="muted">Пока пусто. Сделай подход и стань первым.</p>') + '</div>' +
     (d && d.me ? '<div class="small muted" style="text-align:center">Твоё место: ' + d.me.rank + ' из ' + d.total + '</div>' : d && d.total ? '<div class="small muted" style="text-align:center">Тебя пока нет в этом списке.</div>' : '') +
-    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам рейтинга за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard() + adminCard();
+    '<div class="card"><span class="eyebrow">Лига недели</span><p class="small" style="margin:6px 0 10px">Каждый понедельник тройка лучших по очкам рейтинга за прошлую неделю получает награду: 300, 200 и 100 XP и достижение «Призёр недели».</p></div>' + (d && d.me ? '<button class="btn block" data-a="share-rank">Поделиться местом в рейтинге</button>' : '') + inviteCard() + statsCard() + adminCard();
 }
 let ADMIN = null;
+// Воронка и активность участников — видит только владелец
+const STATS = { d: null, loading: false, open: 0, acts: {}, t: 0 };
+function loadStats(force) { if (!online || !isOwner() || STATS.loading || (!force && Date.now() - STATS.t < 20000)) return; STATS.loading = true; api('/api/admin/stats').then((r) => { STATS.d = r; STATS.t = Date.now(); }).catch(() => {}).then(() => { STATS.loading = false; if (tab === 'rank' && !run) render(); }); }
+const ago = (t, now) => { if (!t) return 'ещё не заходил'; const m = Math.floor((now - t) / 60000); return m < 3 ? 'сейчас в сети' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : m < 2880 ? 'вчера' : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); };
+const actText = (k, i) => { const exn = (id) => (EX[id] ? EX[id].name : id); return k === 'open' ? 'Открыл приложение' : k === 'tab' ? 'Перешёл: ' + ({ today: 'Сегодня', gym: 'Зал', rank: 'Рейтинг', plan: 'План', hero: 'Герой' }[i] || i) : k === 'cam' ? 'Запустил тренировку' + (i ? ': ' + i : '') : k === 'how' ? 'Смотрел технику: ' + exn(i) : k === 'onb' ? 'Заполнил анкету' : k === 'share' ? 'Поделился результатом' : k === 'invite' ? 'Отправил приглашение' : k === 'reps' ? 'С камерой: ' + exn(i.split(':')[0]) + ' × ' + (i.split(':')[1] || '') : k === 'quest' ? 'Выполнил задание' : k === 'done' ? 'Закрыл тренировку дня' : k === 'boss' ? 'Победил босса' : k === 'league' ? 'Получил награду лиги' : k; };
+function statsCard() {
+  if (!online || !isOwner() || (ME && ME.solo)) return '';
+  const d = STATS.d; if (!d) { loadStats(); return '<div class="card"><span class="eyebrow">Воронка (видно только владельцу)</span><p class="small muted" style="margin:8px 0 0">Загружаю…</p></div>'; }
+  const top = d.funnel[0][1] || 1, hm = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const fun = d.funnel.map((f, i) => '<div class="fn"><div class="fn-h"><span>' + (i + 1) + '. ' + f[0] + '</span><b>' + f[1] + ' <em>' + Math.round(f[1] / top * 100) + '%</em></b></div><i><u style="width:' + clamp(f[1] / top * 100, f[1] ? 2 : 0, 100) + '%"></u></i></div>').join('');
+  const users = d.users.map((u) => { const op = STATS.open === u.id, acts = STATS.acts[u.id], lk = u.last.split('|');
+    return '<div class="fu' + (u.on ? ' on' : '') + '"><button class="fu-h" data-a="st-user" data-id="' + u.id + '" aria-expanded="' + op + '"><span class="fu-dot"></span><span class="fu-n"><b>' + esc(u.name) + '</b><small>' + ago(u.seen, d.now) + (u.last ? ' · ' + esc(actText(lk[0], lk[1] || '')) : '') + '</small></span><span class="fu-r">' + (u.today ? u.today + ' повт.' : '—') + '</span></button>' +
+      (op ? '<div class="fu-b"><p class="small muted" style="margin:0 0 6px">Пришёл: ' + new Date(u.created).toLocaleDateString('ru-RU') + ' · заходил дней: ' + u.vis + ' · дней с камерой: ' + u.days + ' · серия: ' + u.streak + ' · очки: ' + fmtN(u.xp) + '</p>' + (!acts ? '<p class="small muted" style="margin:0">Загружаю…</p>' : acts.length ? acts.map((a) => '<div class="fu-a"><span>' + (statDayOf(a.t) === statDayOf(d.now) ? hm(a.t) : new Date(a.t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ' ' + hm(a.t)) + '</span>' + esc(actText(a.kind, a.info)) + '</div>').join('') : '<p class="small muted" style="margin:0">Действий пока не записано.</p>') + '</div>' : '') + '</div>'; }).join('');
+  return '<div class="card"><div class="row between"><span class="eyebrow">Воронка (видно только владельцу)</span><button class="link" data-a="st-refresh">Обновить</button></div>' +
+    '<div class="kv st-kv"><div><b>' + d.online + '</b><span>сейчас в сети</span></div><div><b>' + d.today + '</b><span>заходили сегодня</span></div><div><b>' + d.yesterday + '</b><span>вчера</span></div><div><b>' + d.trained + '</b><span>занимались сегодня</span></div><div><b>' + d.fresh + '</b><span>новых сегодня</span></div><div><b>' + d.total + '</b><span>всего участников</span></div></div>' +
+    '<div class="fns">' + fun + '</div><span class="eyebrow" style="display:block;margin-top:14px">Участники: кто что делает</span>' + users + '<p class="small muted" style="margin:10px 0 0">Сутки считаются по московскому времени. «В сети» — был активен в последние две минуты. Лента действий пишется с этого обновления и хранится 60 дней.</p></div>';
+}
+const statDayOf = (t) => new Date(t + 180 * 60000).toISOString().slice(0, 10);
 function loadAdmin() { if (!online || !isOwner()) return; api('/api/admin/users').then((r) => { ADMIN = r.users || []; if (tab === 'rank' && !run) render(); }).catch(() => {}); }
 function adminCard() {
   if (!online || !isOwner()) return '';
@@ -553,7 +577,7 @@ function bindOnboard() {
     if (b.dataset.lim) { F.limits[b.dataset.lim] = !F.limits[b.dataset.lim]; b.setAttribute('aria-pressed', !!F.limits[b.dataset.lim]); }
   });
   form.addEventListener('submit', (e) => {
-    e.preventDefault();
+    e.preventDefault(); track('onb');
     const n = (id) => ($(id) ? parseFloat(String($(id).value).replace(',', '.')) : NaN);
     const age = Math.round(n('#f-age')), h = own ? Math.round(n('#f-h')) : 0, w = own ? Math.round(n('#f-w') * 10) / 10 : 0, city = own ? $('#f-city').value.trim() : '';
     let lat = own ? cityLat(city) : null; if (own && lat == null && latSel.value !== '') lat = +latSel.value;
@@ -692,6 +716,7 @@ const setHint = (t, bad) => { const el = $('#camHint'); if (el.textContent !== t
 function kbMul(id) { return EX[id].kb ? 1 + S.profile.kb / 40 : 1; }
 
 async function startRun(items, title, isPlan) {
+  track('cam', title);
   audioInit(); haptic('medium');
   run = { items, title, isPlan, i: 0, s: 1, xp: 0, reps: 0, counting: false, c: null, setXp: 0, t0: Date.now(), rest: buildProgram(S.profile).rest };
   camEl.hidden = false; $('#tabs').hidden = true; camFail = '';
@@ -808,6 +833,7 @@ function hidePanel() { panel.hidden = true; panel.innerHTML = ''; }
 let howGuide = false;
 const GICON = { legs: 'up', push: 'flame', pull: 'crown', core: 'core', stab: 'star' };
 function showHow(id, keep) {
+  if (!keep) track('how', id);
   const ex = EX[id]; let el = $('#sheet'); if (!keep) howGuide = false;
   if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
   const sub = [exIsInner(id) ? 'Внутренняя сила' : 'Внешняя мощь', ex.kb ? 'с гирей' : 'свой вес', ex.det ? 'счёт камерой' : ex.hold ? 'на время' : 'ручной счёт'].join(' · ');
@@ -824,7 +850,7 @@ const hideHow = () => { const el = $('#sheet'); if (el) { el.hidden = true; el.i
 /* ================= События ================= */
 document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') { hideHow(); return; }
-  const tb = e.target.closest('#tabs button'); if (tb) { tab = tb.dataset.tab; render(); window.scrollTo(0, 0); haptic('light'); return; }
+  const tb = e.target.closest('#tabs button'); if (tb) { tab = tb.dataset.tab; track('tab', tab); render(); window.scrollTo(0, 0); haptic('light'); return; }
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
   else if (a === 'how') showHow(b.dataset.ex);
@@ -857,6 +883,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'edit') { F = null; $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); window.scrollTo(0, 0); }
   else if (a === 'cancel-edit') { F = null; render(); }
   else if (a === 'rb-per') { RB.period = b.dataset.v; RB.data = null; render(); }
+  else if (a === 'st-refresh') { STATS.acts = {}; loadStats(true); if (STATS.open) api('/api/admin/user?id=' + STATS.open).then((r) => { STATS.acts[STATS.open] = r.acts || []; render(); }).catch(() => {}); }
+  else if (a === 'st-user') { const id = +b.dataset.id; STATS.open = STATS.open === id ? 0 : id; render(); if (STATS.open && !STATS.acts[id]) api('/api/admin/user?id=' + id).then((r) => { STATS.acts[id] = r.acts || []; render(); }).catch(() => { STATS.acts[id] = []; render(); }); }
   else if (a === 'hide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: true } }).then(() => { RB.data = null; ADMIN = null; render(); }).catch(() => {}); }
   else if (a === 'unhide') { api('/api/admin/hide', { method: 'POST', body: { id: +b.dataset.id, hidden: false } }).then(() => { RB.data = null; ADMIN = null; render(); }).catch(() => {}); }
   else if (a === 'invite') share(INVITE_TEXT);
@@ -885,6 +913,7 @@ async function boot() {
   } catch (e) { if (e.status === 503) ME = { owner: true, solo: true }; else if (!ME) ME = { owner: false }; }
   if (!run && (adopted || !$('#onb') || wasOwner !== isOwner())) render();
   if (isOwner() && !ME.solo && S.set.music && MUS.tracks === null) musLoad();
+  track('open');
 }
 boot(); startDemos();
 (() => { // столбцы «данных» на фоне: случайные служебные строки, смысла не несут
