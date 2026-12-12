@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const ROOT = path.join(__dirname, 'public');
+const BUILD = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || 'local-' + Date.now().toString(36);
 const PORT = process.env.PORT || 3000;
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
 const OWNER_ID = process.env.OWNER_ID ? Number(process.env.OWNER_ID) : null;
@@ -174,14 +175,22 @@ http.createServer((req, res) => {
   try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400).end(); return; }
   let p;
   try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400).end(); return; }
-  if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
+  if (p === '/health') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('ok ' + BUILD); return; }
   if (p.startsWith('/api/')) { api(req, res, url).catch((e) => { if (!res.headersSent) send(res, e && e.message === 'big' ? 413 : 400, { error: 'bad_request' }); }); return; }
   if (p.endsWith('/')) p += 'index.html';
+  if (p === '/index.html') { // подставляем номер сборки, чтобы Telegram не держал старые файлы
+    fs.readFile(path.join(ROOT, 'index.html'), 'utf8', (err, html) => {
+      if (err) { res.writeHead(500).end(); return; }
+      html = html.replace('href="style.css"', 'href="style.css?v=' + BUILD + '"').replace('src="app.js"', 'src="app.js?v=' + BUILD + '"').replace('<title>', '<meta name="build" content="' + BUILD + '">\n<title>');
+      res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store', 'permissions-policy': 'camera=(self)' }); res.end(req.method === 'HEAD' ? undefined : html);
+    });
+    return;
+  }
   const file = path.normalize(path.join(ROOT, p));
   if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403).end(); return; }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': p.startsWith('/vendor/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff', 'permissions-policy': 'camera=(self)' });
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': st.size, 'cache-control': p.startsWith('/vendor/') ? 'public, max-age=31536000, immutable' : 'no-store', 'x-content-type-options': 'nosniff', 'permissions-policy': 'camera=(self)' });
     if (req.method === 'HEAD') { res.end(); return; }
     fs.createReadStream(file).pipe(res);
   });

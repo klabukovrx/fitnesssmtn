@@ -1,5 +1,6 @@
 // Кузня: Telegram Mini App. Счётчик повторений по камере + игровая прокачка + личный план.
-import { startDemos, demoTag } from './demos.js';
+const BUILD = (document.querySelector('meta[name=build]') || {}).content || '';
+const { startDemos, demoTag } = await import('./demos.js?v=' + BUILD);
 const tg = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData !== undefined ? window.Telegram.WebApp : null;
 const $ = (s) => document.querySelector(s);
 const app = $('#app');
@@ -320,7 +321,7 @@ function viewHero() {
     '<div class="card"><span class="eyebrow" style="color:var(--inner)">Внутренние мышцы</span>' + skills('in') + '</div>' +
     '<div><span class="eyebrow">Достижения ' + Object.keys(S.ach).length + ' из ' + ACH.length + '</span><div class="achs" style="margin-top:8px">' + ACH.map((a) => '<div class="ach' + (S.ach[a[0]] ? ' got' : '') + '"><i>' + a[1] + '</i>' + a[2] + '</div>').join('') + '</div></div>' +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
