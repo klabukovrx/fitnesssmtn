@@ -919,3 +919,8 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 .live-bar span.lead{color:var(--fire);opacity:1}
 .live-bar small{font:500 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#fff}
 .live-bar i{white-space:nowrap;font:600 14px/1 var(--mono);font-style:normal;color:#6FD8FF;padding-bottom:8px}
+
+/* Скин и слежение за головой */
+.cam-skin{top:calc(100px + var(--safe-t))}
+.cam-hint{top:calc(140px + var(--safe-t))}
+.live-bar{top:calc(186px + var(--safe-t))}

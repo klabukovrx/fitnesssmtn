@@ -88,6 +88,8 @@ const EX = {
   row:     { name: 'Тяга гири в наклоне', kb: 1, xp: 3, g: { pull: .9, core: .1 }, view: 'боком, рабочая рука к камере', cue: 'Спина прямая, локоть идёт к карману', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'lo', pickMoving: 1 } },
   plank:   { name: 'Планка', hold: 1, xp: .5, g: { core: 1 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Таз подкручен, живот втянут, не провисай', det: { hold: 1, j: ['shoulder', 'hip', 'ankle'], min: 150, guard: 'horiz' } },
   sideplank:{ name: 'Боковая планка', hold: 1, xp: .5, g: { core: .6, stab: .4 }, cue: 'Половину времени на каждую сторону. Таз не опускай' },
+  armswing:{ name: 'Махи руками', xp: 1, g: { push: .6, stab: .4 }, view: 'лицом к камере, видно от головы до пояса', cue: 'Прямые руки через стороны вверх над головой и вниз к бёдрам. Плечи не поднимай к ушам', det: { arms: 1 } },
+  headturn:{ name: 'Повороты головы', xp: 1, g: { stab: 1 }, view: 'лицом к камере, видно голову и плечи', cue: 'Медленно поворачивай голову влево и вправо до упора. Плечи на месте, без рывков', det: { head: 1 } },
   vacuum:  { name: 'Вакуум живота', hold: 1, xp: .6, g: { core: 1 }, view: 'перед собой, чтобы были видны плечи и корпус', cue: 'Полный выдох, втяни пупок под рёбра и держи. Натощак', det: { hold: 1, still: 1, j: ['shoulder', 'hip', 'knee'] } },
   deadbug: { name: 'Мёртвый жук', xp: 3, g: { core: .7, stab: .3 }, cue: 'Поясница прижата к полу. Медленно: рука и противоположная нога' },
   birddog: { name: 'Птица-собака', xp: 3, g: { stab: .7, core: .3 }, cue: 'Рука и противоположная нога. Таз не качается' },
@@ -615,7 +617,7 @@ function liveLobby(tip) {
 function liveDone(cam) { const L = run.live; if (L.sent) return; L.sent = 1; clearInterval(L.poll); $('#liveBar').hidden = true;
   const send = (k) => api('/api/duel/live', { method: 'POST', body: { id: L.id, n: cam, done: 1 } }).then(() => setTimeout(() => loadDuels(true), 800)).catch(() => { if (k < 3) setTimeout(() => send(k + 1), 1500); }); send(0); }
 // Платный сет «Утренняя зарядка»: пять минут на всё тело, первый запуск бесплатно
-const MORN = [['squat', [10, 12, 15]], ['pushup', [5, 8, 12]], ['lunge', [8, 10, 12]], ['bridge', [10, 12, 15]], ['birddog', [8, 10, 12]], ['plank', [20, 30, 40]]];
+const MORN = [['headturn', [8, 10, 12]], ['armswing', [10, 12, 15]], ['squat', [10, 12, 15]], ['pushup', [5, 8, 12]], ['lunge', [8, 10, 12]], ['bridge', [10, 12, 15]], ['birddog', [8, 10, 12]], ['plank', [20, 30, 40]]];
 const mornOwned = () => realOwner() ? !asUser : !!(ME && ME.morning);
 const mornTry = () => !S.set.mtry;
 let mornBusy = false, mornErr = '';
@@ -626,7 +628,7 @@ function mornCard() {
   const btn = own ? '<button class="btn fire block" data-a="morn-go">Начать зарядку</button>' :
     mornTry() ? '<button class="btn fire block" data-a="morn-go">Попробовать бесплатно</button><p class="small muted mrn-note">Первый раз бесплатно, дальше ' + price + ' ⭐ один раз и навсегда.</p>' :
     online && ME && !ME.solo ? '<button class="btn fire block" data-a="morn-buy"' + (mornBusy ? ' disabled' : '') + '>Открыть навсегда · ' + price + ' ⭐</button><p class="small muted mrn-note">Оплата звёздами Telegram, один раз.</p>' : '<p class="small muted mrn-note">Покупка доступна внутри Telegram.</p>';
-  return '<div class="card mrn" id="morn"><div class="mrn-head"><span class="mrn-sun" aria-hidden="true"></span><div><span class="eyebrow">Сет · 5 минут · всё тело</span><h3>Утренняя зарядка</h3></div>' + (own ? '<span class="mrn-tag">Открыто</span>' : '') + '</div><p class="mrn-desc">Шесть упражнений без снаряжения и почти без пауз: ноги, грудь, спина и пресс. Камера считает повторения сама.</p><ul class="mrn-list">' + list + '</ul>' + btn + (mornErr ? '<p class="err">' + esc(mornErr) + '</p>' : '') + '</div>';
+  return '<div class="card mrn" id="morn"><div class="mrn-head"><span class="mrn-sun" aria-hidden="true"></span><div><span class="eyebrow">Сет · 5 минут · всё тело</span><h3>Утренняя зарядка</h3></div>' + (own ? '<span class="mrn-tag">Открыто</span>' : '') + '</div><p class="mrn-desc">Восемь упражнений без снаряжения и почти без пауз: шея, плечи, ноги, грудь, спина и пресс. Камера считает повторения сама.</p><ul class="mrn-list">' + list + '</ul>' + btn + (mornErr ? '<p class="err">' + esc(mornErr) + '</p>' : '') + '</div>';
 }
 function mornGo() {
   if (!mornOwned()) { if (!mornTry()) return mornBuy(); S.set.mtry = 1; save(); }
@@ -745,7 +747,7 @@ function viewHero() {
     partsTray() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '' + (realOwner() ? '<div class="toggle"><span>Смотреть приложение как</span><div class="ch-sex vw" role="group" aria-label="Режим просмотра"><button data-a="view-as" data-v="0" aria-pressed="' + !asUser + '">Владелец</button><button data-a="view-as" data-v="1" aria-pressed="' + asUser + '">Участник</button></div></div>' : '') + '<div class="toggle"><span>Обучение</span><button class="link" data-a="tour-start">Пройти заново</button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Вид камеры на тренировке</span><button class="link" data-a="tg-fx">' + { fx: 'Синий фильтр', raw: 'Обычная камера', off: 'Без картинки' }[camMode()] + '</button></div><div class="toggle"><span>Скин на тренировке</span><button class="link" data-a="tg-skin">' + ({ m: 'Мужчина', f: 'Женщина' }[skinOf()] || 'Нет') + '</button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div>' + musicRows() + '' + (realOwner() ? '<div class="toggle"><span>Смотреть приложение как</span><div class="ch-sex vw" role="group" aria-label="Режим просмотра"><button data-a="view-as" data-v="0" aria-pressed="' + !asUser + '">Владелец</button><button data-a="view-as" data-v="1" aria-pressed="' + asUser + '">Участник</button></div></div>' : '') + '<div class="toggle"><span>Обучение</span><button class="link" data-a="tour-start">Пройти заново</button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
@@ -820,6 +822,26 @@ function step(c, lm, W, H, now) {
     const good = (c.mv || 0) < .45;
     if (good && dt) c.held += Math.min(.25, dt); c.lastT = now; out.gauge = clamp(1 - (c.mv || 0) / .9, 0, 1); if (!good) out.hint = 'Замри и держи живот втянутым'; out.holding = good; return out;
   }
+  const vz = (p) => (p.visibility == null ? 1 : p.visibility), fireRep = (gap) => { if (now - c.last < gap) return; c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; out.rep = true; };
+  if (d.arms || d.head) { // разминка: махи руками и повороты головы, лицом к камере
+    const a = lm[11], b = lm[12];
+    if (Math.min(vz(a), vz(b)) < .5) { if (!c.lostT) c.lostT = now; if (now - c.lostT > 800) out.hint = 'Не вижу плечи. Встань лицом к камере'; return out; }
+    c.lostT = 0; const sw = Math.hypot((a.x - b.x) * W, (a.y - b.y) * H) || 1, sx = (a.x + b.x) / 2 * W, sy = (a.y + b.y) / 2 * H;
+    if (d.arms) {
+      const ws = [lm[15], lm[16]].filter((p) => vz(p) > .4); if (!ws.length) { out.hint = 'Не вижу руки. Отойди чуть дальше'; return out; }
+      out.ok = true; out.pts = [lm[15], a, b, lm[16]].filter((p) => vz(p) > .4);
+      const rel = ws.reduce((t, p) => t + (sy - p.y * H), 0) / ws.length / sw; // выше плеч — плюс, в ширинах плеч
+      c.ema = c.ema == null ? rel : c.ema * .5 + rel * .5; out.gauge = clamp((c.ema + .5) / 1.1, 0, 1);
+      if (c.ema < -.45) c.phase = 'lo'; else if (c.ema > .45) { if (c.phase === 'lo') fireRep(350); else if (c.phase == null) out.hint = 'Опусти руки вниз и начинай'; c.phase = 'hi'; }
+      return out;
+    }
+    const n = lm[0]; if (vz(n) < .5) { out.hint = 'Не вижу лицо. Встань лицом к камере'; return out; }
+    out.ok = true; out.pts = [a, n, b];
+    const yaw = (n.x * W - sx) / sw; c.ema = c.ema == null ? yaw : c.ema * .5 + yaw * .5; out.gauge = clamp(Math.abs(c.ema) / .14, 0, 1);
+    const sd = c.ema > .1 ? 1 : c.ema < -.1 ? -1 : 0;
+    if (sd && sd !== c.hs) { if (c.hs) fireRep(300); c.hs = sd; }
+    return out;
+  }
   const side = (s) => { const p = d.j.map((k) => lm[J[k] + s]); const vis = Math.min.apply(null, p.map((q) => (q.visibility == null ? 1 : q.visibility))); return { p, vis, a: angle(p[0], p[1], p[2], W, H), s }; };
   const L = side(0), Rr = side(1);
   let use;
@@ -881,7 +903,7 @@ function loadPose() {
 }
 // Вид камеры: с фильтром, чистая картинка или без картинки (счёт при этом продолжается)
 const camMode = () => (S.set.vid === false ? 'off' : S.set.fx === false ? 'raw' : 'fx');
-function camView() { const m = camMode(); camEl.classList.toggle('fx', m === 'fx'); camEl.classList.toggle('novid', m === 'off'); const b = $('#camView'); if (b) b.textContent = 'Вид: ' + { fx: 'фильтр', raw: 'камера', off: 'без картинки' }[m]; }
+function camView() { const sb = $('#camSkin'); if (sb) sb.textContent = 'Скин: ' + ({ m: 'мужчина', f: 'женщина' }[skinOf()] || 'нет'); const m = camMode(); camEl.classList.toggle('fx', m === 'fx'); camEl.classList.toggle('novid', m === 'off'); const b = $('#camView'); if (b) b.textContent = 'Вид: ' + { fx: 'фильтр', raw: 'камера', off: 'без картинки' }[m]; }
 async function camStart() {
   camStop();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
@@ -890,15 +912,54 @@ async function camStart() {
   await Promise.race([vid.play().catch(() => {}), sleep(2500)]);
 }
 function camStop() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } vid.srcObject = null; }
+const HEAD = [[7, 2], [2, 0], [0, 5], [5, 8], [9, 10]];
+// Скины: фигура из «Героя» повторяет движения человека. Картинка режется на части тела по суставам.
+const SKIN = {
+  m: { sh: [[395, 205], [205, 205]], el: [[418, 350], [182, 350]], wr: [[420, 470], [180, 470]], hp: [[345, 450], [255, 450]], kn: [[360, 660], [240, 660]], an: [[372, 910], [218, 910]], neck: [300, 170], top: [300, 25], tw: 112, hw: 58 },
+  f: { sh: [[378, 200], [222, 200]], el: [[400, 345], [200, 345]], wr: [[412, 465], [190, 465]], hp: [[338, 440], [262, 440]], kn: [[350, 660], [252, 660]], an: [[375, 915], [240, 915]], neck: [300, 170], top: [300, 28], tw: 92, hw: 66 },
+};
+const skinImg = {}, skinOf = () => (S.set.skin === 'm' || S.set.skin === 'f' ? S.set.skin : '');
+function skinLoad(k) { if (!skinImg[k]) { const im = new Image(); im.src = '/body-' + k + '.webp'; skinImg[k] = im; } return skinImg[k]; }
+function skinPart(g, img, A, B, A2, B2, hw, p0, p1, across, minLen) {
+  const th = Math.atan2(B[1] - A[1], B[0] - A[0]), len = Math.hypot(B[0] - A[0], B[1] - A[1]), th2 = Math.atan2(B2[1] - A2[1], B2[0] - A2[0]), len2 = Math.max(minLen || 0, Math.hypot(B2[0] - A2[0], B2[1] - A2[1]));
+  g.save(); g.translate(A2[0], A2[1]); g.rotate(th2); g.scale(len2 / len, across);
+  g.beginPath(); g.rect(-p0, -hw, len + p0 + p1, hw * 2); g.clip();
+  g.rotate(-th); g.translate(-A[0], -A[1]);
+  const r = Math.hypot(len + p0 + p1, hw * 2), x0 = Math.max(0, Math.floor(Math.min(A[0], B[0]) - r * .6)), y0 = Math.max(0, Math.floor(Math.min(A[1], B[1]) - r * .6)), x1 = Math.min(img.naturalWidth, Math.ceil(Math.max(A[0], B[0]) + r * .6)), y1 = Math.min(img.naturalHeight, Math.ceil(Math.max(A[1], B[1]) + r * .6));
+  g.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0); g.restore();
+}
+function drawSkin(g, lm, W, H, k) {
+  const img = skinLoad(k), R = SKIN[k]; if (!img.complete || !img.naturalWidth) return false;
+  const ok = (i) => (lm[i].visibility || 0) >= .4, P = (i) => [lm[i].x * W, lm[i].y * H], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  if (!ok(11) || !ok(12)) return false;
+  const sm = mid(P(11), P(12)), sw = dist(P(11), P(12)), srcSm = mid(R.sh[0], R.sh[1]), srcHm = mid(R.hp[0], R.hp[1]), srcT = dist(srcSm, srcHm), srcSw = dist(R.sh[0], R.sh[1]);
+  const hips = ok(23) && ok(24), hm = hips ? mid(P(23), P(24)) : [sm[0], sm[1] + sw * srcT / srcSw];
+  const k0 = Math.max(dist(sm, hm) / srcT, sw / srcSw * .8), across = Math.max(sw / srcSw, k0 * .62); // масштаб фигуры
+  g.save(); g.globalAlpha = .96;
+  const limb = (a, b, A, B, hw, p1) => { if (ok(a) && ok(b)) skinPart(g, img, A, B, P(a), P(b), hw, 6, p1, k0, k0 * 30); };
+  for (let s = 0; s < 2; s++) { limb(23 + s, 25 + s, R.hp[s], R.kn[s], 56, 14); limb(25 + s, 27 + s, R.kn[s], R.an[s], 46, 56); }
+  skinPart(g, img, srcSm, srcHm, sm, hm, R.tw, 44, 50, across, k0 * 60);
+  for (let s = 0; s < 2; s++) { limb(11 + s, 13 + s, R.sh[s], R.el[s], 36, 10); limb(13 + s, 15 + s, R.el[s], R.wr[s], 32, 86); }
+  // голова: наклон по линии ушей, поворот по смещению носа
+  const tilt = ok(7) && ok(8) ? Math.atan2(P(7)[1] - P(8)[1], P(7)[0] - P(8)[0]) : Math.atan2(P(11)[1] - P(12)[1], P(11)[0] - P(12)[0]);
+  const up = [Math.sin(tilt), -Math.cos(tilt)], nb = [sm[0] + up[0] * 12 * k0, sm[1] + up[1] * 12 * k0], hl = dist(R.neck, R.top) * k0;
+  const yaw = ok(0) ? clamp((P(0)[0] - sm[0]) / (sw || 1), -.3, .3) : 0;
+  skinPart(g, img, R.neck, R.top, [nb[0] + yaw * sw * .35, nb[1]], [nb[0] + yaw * sw * .35 + up[0] * hl, nb[1] + up[1] * hl], R.hw, 6, 4, k0 * (1 - Math.abs(yaw) * .8), 0);
+  g.restore(); return true;
+}
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 function draw(lm, res) {
   const W = vid.videoWidth, H = vid.videoHeight; if (ovl.width !== W) { ovl.width = W; ovl.height = H; }
   const g = ovl.getContext('2d'); g.clearRect(0, 0, W, H); if (!lm) return;
   const u = Math.max(3, W / 160), q8 = (v) => Math.round(v / u) * u; // привязка к сетке даёт «пиксельный» вид
-  const vis = (p) => (p.visibility || 0) >= .4, seg = (color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'butt'; BONES.forEach(([a, b]) => { const p = lm[a], q = lm[b]; if (!vis(p) || !vis(q)) return; g.beginPath(); g.moveTo(q8(p.x * W), q8(p.y * H)); g.lineTo(q8(q.x * W), q8(q.y * H)); g.stroke(); }); };
+  const vis = (p) => (p.visibility || 0) >= .4, seg = (color, w) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'butt'; BONES.concat(HEAD).forEach(([a, b]) => { const p = lm[a], q = lm[b]; if (!vis(p) || !vis(q)) return; g.beginPath(); g.moveTo(q8(p.x * W), q8(p.y * H)); g.lineTo(q8(q.x * W), q8(q.y * H)); g.stroke(); }); };
   // голограмма: широкая фиолетовая основа, синяя середина, тонкая бирюзовая жила
-  seg('rgba(108,58,255,.55)', u * 4.5); seg('rgba(40,60,255,.7)', u * 2.6); seg('rgba(120,255,230,.95)', u * .8);
-  const used = {}; BONES.forEach(([a, b]) => { used[a] = used[b] = 1; });
+  const skinned = skinOf() && drawSkin(g, lm, W, H, skinOf());
+  if (!skinned) { seg('rgba(108,58,255,.55)', u * 4.5); seg('rgba(40,60,255,.7)', u * 2.6); seg('rgba(120,255,230,.95)', u * .8);
+    if (vis(lm[0]) && vis(lm[11]) && vis(lm[12])) { // шея и рамка головы
+      const nx = q8((lm[11].x + lm[12].x) / 2 * W), ny = q8((lm[11].y + lm[12].y) / 2 * H), hx = lm[0].x * W, hy = lm[0].y * H, hr = Math.max(u * 3, Math.hypot((lm[7].x - lm[8].x) * W, (lm[7].y - lm[8].y) * H) * .75);
+      g.strokeStyle = 'rgba(120,255,230,.95)'; g.lineWidth = u * .8; g.beginPath(); g.moveTo(nx, ny); g.lineTo(q8(hx), q8(hy + hr)); g.stroke(); g.strokeRect(q8(hx - hr), q8(hy - hr * 1.15), q8(hr * 2), q8(hr * 2.2)); } }
+  const used = {}; if (!skinned) BONES.concat(HEAD).forEach(([a, b]) => { used[a] = used[b] = 1; });
   Object.keys(used).forEach((k, i) => { const p = lm[k]; if (!vis(p)) return; const x = q8(p.x * W), y = q8(p.y * H); g.fillStyle = i % 2 ? '#F2F2EE' : '#0B0A3C'; g.fillRect(x - u, y - u, u * 2, u * 2); g.fillStyle = i % 2 ? '#0B0A3C' : '#F2F2EE'; g.fillRect(x - u, y - u, u, u); });
   if (res && res.pts.length) { g.strokeStyle = res.ok ? '#E4F23A' : '#FF2D55'; g.lineWidth = u * 1.6; g.beginPath(); res.pts.forEach((p, i) => (i ? g.lineTo(p.x * W, p.y * H) : g.moveTo(p.x * W, p.y * H))); g.stroke(); g.fillStyle = '#fff'; res.pts.forEach((p) => g.fillRect(p.x * W - u, p.y * H - u, u * 2, u * 2)); }
   // метка цели: уголки вокруг фигуры, крестики, подпись и жёлтая стрелка-указатель
@@ -1091,6 +1152,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'more-rest') run.restAdd(20);
   else if (a === 'cam-exit') { if (!run) return; clearInterval(run.cd); if (run.counting) commitSet(); finishRun(false); }
   else if (a === 'cam-close') closeCam();
+  else if (a === 'cam-skin' || a === 'tg-skin') { S.set.skin = { '': 'm', m: 'f', f: '' }[skinOf()]; save(); if (skinOf()) skinLoad(skinOf()); if (a === 'tg-skin') render(); else camView(); }
   else if (a === 'cam-view') { const m = camMode(); S.set.fx = m === 'off'; S.set.vid = m !== 'raw'; save(); camView(); }
   else if (a === 'cam-flip') { facing = facing === 'user' ? 'environment' : 'user'; camStart().catch(() => { setHint('Вторая камера недоступна', true); }); }
   else if (a === 'body-sex') { S.set.body = b.dataset.v; save(); render(); }
@@ -1171,4 +1233,4 @@ boot(); startDemos();
   document.querySelectorAll('#bgfx .col').forEach((el) => { const half = Array.from({ length: 26 }, line).join('   '); el.textContent = half + '   ' + half; });
 })();
 setTimeout(() => { if (S.profile && !run) loadPose().catch(() => {}); }, 2500); // заранее греем счётчик
-window.__kuznya = { grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
+window.__kuznya = { drawSkin, grant, step, newCounter, draw, EX, buildProgram, plan, get S() { return S; } }; // для проверки логики
