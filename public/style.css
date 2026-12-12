@@ -665,3 +665,15 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .bootfx .frames{position:relative}
 .bootfx .fr{background-color:rgba(11,11,13,.55)}
 .bootfx .fr-head{background:rgba(11,11,13,.55)}
+
+/* Лоток с деталями (достижения) */
+.tray{background:#0A0A0C;margin:0 -14px;padding:10px 0 8px;color:#8A8E9A;font-size:7.5px;line-height:1.5;text-transform:uppercase;letter-spacing:.03em}
+.tray svg{display:block;width:100%;height:auto}
+.tray-top,.tray-bot{display:flex;justify-content:space-between;padding:0 24%;height:16px}
+.tray-top span,.tray-bot span{border-left:1px solid #6A6E78;padding-left:5px}
+.tray-top{align-items:flex-end}
+.tray p{margin:2px 0 0 12px;font-size:7.5px;color:#8A8E9A}
+.tray .pt{opacity:.9}.tray .pt.on{filter:drop-shadow(0 0 5px rgba(242,68,15,.55))}
+.tray-n{font:700 13px/1 ui-monospace,Menlo,monospace;fill:#F2F2EE}
+.tray-s{font:600 5px/1 ui-monospace,Menlo,monospace;fill:#8A8E9A;letter-spacing:.12em}
+.tray-id{font:700 9px/1 ui-monospace,Menlo,monospace;fill:#F2F2EE;letter-spacing:.06em}

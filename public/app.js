@@ -284,6 +284,24 @@ const CODEX = [
   ['team', 'Друзья', 'team', ['inv1', 'inv3', 'champ']],
   ['boss', 'Боссы', 'crown', ['boss']],
 ];
+// Лоток с деталями: каждая деталь — достижение, добытые отлиты оранжевым
+function partsTray() {
+  const n = ACH.length, got = ACH.filter((a) => S.ach[a[0]]).length, half = Math.ceil(n / 2);
+  const shape = (k, f, x, y) => { const hole = '#0A0A0C';
+    if (k === 0) return '<circle cx="' + (x + 15) + '" cy="' + (y + 22) + '" r="10" fill="none" stroke="' + f + '" stroke-width="7"/>';
+    if (k === 1) return '<rect x="' + (x + 2) + '" y="' + (y + 16) + '" width="26" height="20" rx="2" fill="' + f + '"/><rect x="' + (x + 5) + '" y="' + (y + 11) + '" width="7" height="6" rx="1.5" fill="' + f + '"/><rect x="' + (x + 18) + '" y="' + (y + 11) + '" width="7" height="6" rx="1.5" fill="' + f + '"/>';
+    if (k === 2) return '<rect x="' + x + '" y="' + (y + 14) + '" width="30" height="16" rx="8" fill="' + f + '"/><circle cx="' + (x + 8) + '" cy="' + (y + 22) + '" r="3.2" fill="' + hole + '"/><circle cx="' + (x + 22) + '" cy="' + (y + 22) + '" r="3.2" fill="' + hole + '"/>';
+    if (k === 3) return [0, 1, 2, 3].map((i) => '<rect x="' + (x + 3 + (i % 2) * 14) + '" y="' + (y + 9 + (i >> 1) * 14) + '" width="10" height="10" rx="1.5" fill="' + f + '"/>').join('');
+    if (k === 4) return '<path d="M' + (x + 2) + ' ' + (y + 8) + 'h14v8h12v20h-26z" fill="' + f + '"/><circle cx="' + (x + 9) + '" cy="' + (y + 28) + '" r="3" fill="' + hole + '"/>';
+    return '<rect x="' + (x + 4) + '" y="' + (y + 4) + '" width="8" height="38" rx="1.5" fill="' + f + '"/><rect x="' + (x + 18) + '" y="' + (y + 4) + '" width="8" height="38" rx="1.5" fill="' + f + '"/>'; };
+  const part = (a, i) => { const side = i < half ? 0 : 1, j = side ? i - half : i, x = (side ? 250 : 8) + (j % 3) * 35, y = 8 + Math.floor(j / 3) * 58, on = !!S.ach[a[0]];
+    return '<g class="pt' + (on ? ' on' : '') + '"><title>' + esc(a[2]) + (on ? '' : ' — закрыто') + '</title>' + shape((i * 5 + a[0].length) % 6, on ? 'url(#pt-o)' : 'url(#pt-g)', x, y) + '</g>'; };
+  const X = '<rect x="-48" y="-14" width="96" height="28" rx="3" fill="#0A0A0C"/>';
+  return '<div class="tray"><div class="tray-top"><span>S993</span><span>G963</span></div><svg viewBox="0 0 360 240" role="img" aria-label="Достижения: ' + got + ' из ' + n + '"><defs><linearGradient id="pt-o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7A45"/><stop offset=".5" stop-color="#F2440F"/><stop offset="1" stop-color="#A82A05"/></linearGradient><linearGradient id="pt-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A4B50"/><stop offset=".5" stop-color="#2E2F33"/><stop offset="1" stop-color="#1C1D20"/></linearGradient></defs>' +
+    ACH.map(part).join('') +
+    '<g transform="translate(180 118)"><circle r="65" fill="none" stroke="#3A2A2A" stroke-width="7"/><circle r="65" fill="none" stroke="#8A4A40" stroke-width="7" stroke-dasharray="2 5" pathLength="300"/><circle r="65" fill="none" stroke="#F2440F" stroke-width="7" stroke-dasharray="' + (got / n * 300) + ' 300" pathLength="300" transform="rotate(-90)"/><circle r="54" fill="url(#pt-o)"/><g transform="rotate(45)">' + X + '</g><g transform="rotate(-45)">' + X + '</g><circle r="27" fill="#141416" stroke="#3C3D42" stroke-width="1"/><circle r="21" fill="none" stroke="#2A2B2F" stroke-width="1"/><text y="3" text-anchor="middle" class="tray-n">' + got + '/' + n + '</text><text y="13" text-anchor="middle" class="tray-s">ДЕТАЛЕЙ</text></g>' +
+    '<text x="180" y="212" text-anchor="middle" class="tray-id">K' + String(1000 + got * 137 + n).slice(-4) + 'U-' + n + '-' + String(got).padStart(2, '0') + '</text></svg><div class="tray-bot"><span>I465</span><span>X603</span></div><p>[Сборка...]<br>Отлито деталей . . . ' + got + ' из ' + n + '<br>Каждая деталь — достижение</p></div>';
+}
 let codexOpen = '';
 function codex() {
   const got = (ids) => ids.filter((id) => S.ach[id]).length, all = ACH.map((a) => a[0]), week = Date.now() - 7 * 864e5, fresh = (ids) => ids.filter((id) => S.ach[id] > week).length;
@@ -455,6 +473,7 @@ function viewHero() {
     '<div class="ch-bars"><div class="ch-xp"><i style="width:' + clamp(li.pct, 2, 100) + '%"></i></div><div class="ch-line"></div><div class="row between small"><span>Уровень ' + L + ' · ' + fmtN(S.xp) + ' XP</span><span>до следующего: ' + fmtN(li.left) + '</span></div></div>' +
     '<div class="ch-h">Снаряжение</div><div class="slots">' + slot('Гиря', p.kb ? p.kb + ' кг' : '', 'bell') + slot('Серия', S.streak.n ? S.streak.n + ' дн.' : '', 'flame') + slot('Друзья', ME && ME.invited ? String(ME.invited) : '', 'team') + slot('Лига', best < 99 ? best + ' место' : '', 'crown') + '</div></div>' +
     dataBank() +
+    partsTray() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
     '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Синий фильтр на камере</span><button class="sw" data-a="tg-fx" aria-pressed="' + (S.set.fx !== false) + '" aria-label="Фильтр камеры"></button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
