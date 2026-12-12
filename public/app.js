@@ -456,7 +456,7 @@ function viewHero() {
     dataBank() +
     codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
-    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
+    '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Синий фильтр на камере</span><button class="sw" data-a="tg-fx" aria-pressed="' + (S.set.fx !== false) + '" aria-label="Фильтр камеры"></button></div><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
 
 /* ---------- Анкета ---------- */
@@ -582,7 +582,7 @@ async function camStart() {
   camStop();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
   stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-  vid.srcObject = stream; camEl.classList.toggle('mirror', facing === 'user');
+  vid.srcObject = stream; camEl.classList.toggle('mirror', facing === 'user'); camEl.classList.toggle('fx', S.set.fx !== false);
   await Promise.race([vid.play().catch(() => {}), sleep(2500)]);
 }
 function camStop() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } vid.srcObject = null; }
@@ -776,6 +776,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'cam-exit') { if (!run) return; clearInterval(run.cd); if (run.counting) commitSet(); finishRun(false); }
   else if (a === 'cam-close') closeCam();
   else if (a === 'cam-flip') { facing = facing === 'user' ? 'environment' : 'user'; camStart().catch(() => { setHint('Вторая камера недоступна', true); }); }
+  else if (a === 'tg-fx') { S.set.fx = S.set.fx === false; save(); render(); }
   else if (a === 'tg-voice') { S.set.voice = !S.set.voice; save(); render(); }
   else if (a === 'tg-sound') { S.set.sound = !S.set.sound; save(); render(); }
   else if (a === 'edit') { F = null; $('#tabs').hidden = true; app.innerHTML = viewOnboard(); bindOnboard(); window.scrollTo(0, 0); }

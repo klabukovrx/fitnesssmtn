@@ -621,3 +621,17 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .db-bar i{display:block;width:8px;height:8px;margin:0 0 5px 4px;background:#2B9BFF}
 .db-n{display:block;margin-top:6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .db-v{display:block;font-family:var(--mono);font-size:11px;color:#8A93D4}
+
+/* Камера как кадр из ролика: синий одноцветный тон, точечный растр, метки по углам */
+.cam-fx{position:absolute;inset:0;pointer-events:none;display:none}
+#cam.fx .cam-fx{display:block}
+#cam.fx #vid{filter:grayscale(1) contrast(1.25) brightness(1.05)}
+@supports (mix-blend-mode:multiply){
+  .cam-fx::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#1C3CFF 0%,#2450FF 55%,#2E9A8C 100%);mix-blend-mode:multiply}
+}
+.cam-fx::after{content:"";position:absolute;inset:0;background-image:radial-gradient(circle,rgba(4,6,60,.55) 1.2px,transparent 1.7px);background-size:7px 7px;-webkit-mask-image:radial-gradient(90% 70% at 50% 45%,transparent 30%,#000 100%);mask-image:radial-gradient(90% 70% at 50% 45%,transparent 30%,#000 100%)}
+.cam-fx span{position:absolute;font-family:var(--mono);font-size:8px;color:rgba(230,232,242,.7);padding:3px 0 0 5px;border-left:1px solid rgba(230,232,242,.7);height:26px}
+.cam-fx span:nth-child(1){left:22%;top:calc(78px + var(--safe-t,0px))}
+.cam-fx span:nth-child(2){right:14%;top:calc(78px + var(--safe-t,0px))}
+.cam-fx span:nth-child(3){left:22%;bottom:36%}
+.cam-fx span:nth-child(4){right:14%;bottom:36%}
