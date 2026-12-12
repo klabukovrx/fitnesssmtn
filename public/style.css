@@ -658,3 +658,10 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .cine-top span,.cine-bot span{border-left:1px solid #6A6E78;padding-left:5px}
 .cine-top{align-items:flex-end}.cine-top span{padding-top:8px}
 .cine p{margin:2px 0 0 12px;color:#8A8E9A;font-size:7.5px}
+
+/* Экран запуска: крупинки на чёрном */
+.bootfx{background:#0B0B0D}
+.bootfx .dunes{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;opacity:.9}
+.bootfx .frames{position:relative}
+.bootfx .fr{background-color:rgba(11,11,13,.55)}
+.bootfx .fr-head{background:rgba(11,11,13,.55)}
