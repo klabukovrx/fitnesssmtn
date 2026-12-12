@@ -402,3 +402,40 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .quest.done .c-count{color:var(--good)}
 .card.contract.boss{display:block}
 .card.contract.boss .banner-art{background:#17041A}
+
+/* Светлая карточка задания: чёрный заголовок, метка в рамке, плашка награды */
+.task{background:#C9CDCF;color:#111214;border-radius:14px!important;padding:14px 14px 16px;display:block}
+.task .t-title{font-size:21px;line-height:1.02;text-transform:uppercase;color:#111214;padding-bottom:12px;border-bottom:1.5px solid #8E9396;margin:0 -14px;padding-left:14px;padding-right:14px;overflow-wrap:anywhere}
+.t-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 10px}
+.t-chips{display:inline-flex;align-items:center;gap:6px;background:#3A3D40;border-radius:12px!important;padding:3px;min-width:0}
+.t-chip{background:#C9CDCF;border:2.5px solid #111214;border-radius:9px!important;padding:5px 10px;font-family:var(--display);font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task .t-btn{width:36px;height:36px;flex:none;display:grid;place-items:center;background:#C9CDCF;color:#111214;border:2.5px solid #111214;border-radius:9px!important;padding:0}
+.task .t-btn.ghost{background:transparent;border-color:transparent;color:#C9CDCF}
+.t-rw{display:inline-flex;align-items:stretch;border:1.5px solid #111214;border-radius:6px!important;overflow:hidden;flex:none;color:#111214}
+.t-rw .gl{margin:5px 6px}
+.t-rw b{background:#111214;color:#F2F2EE;font-family:var(--mono);font-size:15px;padding:5px 8px;display:grid;place-items:center}
+.t-desc{margin:0 0 10px;font-size:15.5px;line-height:1.35;color:#1B1C1F}
+.task .bar{background:#A9AEB1}
+.task .bar>i,.task .bar i{background:#111214}
+.task.done{opacity:.7}
+.task.done .t-rw b{background:var(--fire);color:#111214}
+/* Кодекс: плитки разделов с контурными значками и счётчиками */
+.ctile{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;background:linear-gradient(180deg,#3D4046,#2C2E33);color:#E6E8F2;border:1px solid #4A4D54;padding:30px 6px 10px;min-height:150px;text-align:center}
+.ctile.on{border-color:var(--fire);box-shadow:inset 0 0 0 1px var(--fire)}
+.ctile .cname{font-size:14px}
+.cprog{margin-top:auto;align-self:stretch;display:flex;align-items:flex-end;gap:6px;height:30px;padding:0 4px;background:repeating-linear-gradient(135deg,transparent 0 7px,rgba(255,255,255,.05) 7px 14px)}
+.cprog i{display:block;width:5px;background:#C9CDE4}
+.cprog b{font-family:var(--mono);font-size:15px;line-height:1.2}
+.cbadge{position:absolute;top:6px;left:6px;background:#D9F23A;color:#111214;font-family:var(--mono);font-weight:700;font-size:12px;padding:2px 7px}
+.cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ctile.wide{flex-direction:row;gap:16px;min-height:0;padding:22px 16px;text-align:left;width:100%}
+.ctile.wide .gl{flex:none}
+.cbig{display:block;font-family:var(--display);font-size:28px;text-transform:uppercase;letter-spacing:.01em;font-weight:500}
+.csub{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;margin-top:6px;line-height:1.35;color:#C9CDE4}
+.clist{background:#2C2E33;border:1px solid #4A4D54;padding:4px 12px}
+.crow{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #3D4046;color:#9A9EAB}
+.crow:first-child{border-top:0}
+.crow.got{color:#F2F2EE}
+.cmark{width:18px;height:18px;border:1.5px solid #6A6E78;display:grid;place-items:center;font-size:12px;font-weight:700}
+.crow.got .cmark{background:#D9F23A;border-color:#D9F23A;color:#111214}
+.gl{display:block;flex:none;background:none;border:0}

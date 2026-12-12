@@ -254,6 +254,36 @@ function hud() {
   return '<div class="hud"><div class="badge"><b>' + li.L + '</b></div><div><h1>' + esc(S.profile.name || 'Герой') + '</h1><div class="rank">' + rankOf(li.L) + '</div><div style="margin-top:6px">' + bar(li.pct, 'gold') + '</div><div class="small muted" style="margin-top:3px">' + fmtN(S.xp) + ' XP · до уровня ' + (li.L + 1) + ' ещё ' + fmtN(li.left) + '</div></div>' +
     '<div class="streak' + (on && S.streak.n ? ' on' : '') + '"><b>' + (on ? S.streak.n : 0) + '</b><span>дней<br>подряд</span></div></div>';
 }
+const IC = {
+  star: '<path d="M12 2v7M12 15v7M2 12h7M15 12h7M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4"/><rect x="9.5" y="9.5" width="5" height="5" transform="rotate(45 12 12)"/>',
+  flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
+  cal: '<rect x="4" y="6" width="16" height="14"/><path d="M4 10h16M8 3v5M16 3v5"/>',
+  bell: '<path d="M9 8V5h6v3"/><circle cx="12" cy="14" r="6"/>',
+  core: '<circle cx="12" cy="12" r="8"/><rect x="9.5" y="9.5" width="5" height="5" transform="rotate(45 12 12)"/>',
+  team: '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><path d="M3 20v-6h8v6M13 20v-6h8v6"/>',
+  crown: '<path d="M4 18V8l4 4 4-7 4 7 4-4v10z"/>',
+  up: '<path d="M12 20V9M7 13l5-5 5 5M7 8l5-5 5 5"/>',
+  info: '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.5"/>',
+  play: '<path d="M5 8V5h3M16 5h3v3M19 16v3h-3M8 19H5v-3M12 16V9M9 12l3-3 3 3"/>',
+};
+const ic = (n, sz) => '<svg class="gl" viewBox="0 0 24 24" width="' + (sz || 24) + '" height="' + (sz || 24) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">' + IC[n] + '</svg>';
+const CODEX = [
+  ['streak', 'Серия', 'flame', ['s3', 's7', 's14', 's30', 's60', 's100']],
+  ['path', 'Путь', 'cal', ['first', 'w5', 'w25', 'l5', 'l10']],
+  ['iron', 'Железо', 'bell', ['sq100', 'pu100', 'sw200', 'ton', 'ton10', 'out5']],
+  ['inner', 'Кор', 'core', ['pl600', 'vac', 'in5']],
+  ['team', 'Друзья', 'team', ['inv1', 'inv3', 'champ']],
+  ['boss', 'Боссы', 'crown', ['boss']],
+];
+let codexOpen = '';
+function codex() {
+  const got = (ids) => ids.filter((id) => S.ach[id]).length, all = ACH.map((a) => a[0]), week = Date.now() - 7 * 864e5, fresh = (ids) => ids.filter((id) => S.ach[id] > week).length;
+  const tile = (c) => { const g = got(c[3]), f = fresh(c[3]); return '<button class="ctile' + (codexOpen === c[0] ? ' on' : '') + '" data-a="codex" data-c="' + c[0] + '" aria-expanded="' + (codexOpen === c[0]) + '">' + (f ? '<span class="cbadge">✓ ' + f + '</span>' : '') + ic(c[2], 44) + '<span class="cname">' + c[1] + '</span><span class="cprog"><i style="height:' + Math.max(8, g / c[3].length * 100) + '%"></i><b>' + g + '/' + c[3].length + '</b></span></button>'; };
+  const cur = CODEX.find((c) => c[0] === codexOpen), list = cur ? cur[3] : codexOpen === 'all' ? all : null;
+  return '<button class="ctile wide' + (codexOpen === 'all' ? ' on' : '') + '" data-a="codex" data-c="all" aria-expanded="' + (codexOpen === 'all') + '">' + (fresh(all) ? '<span class="cbadge">✓ ' + fresh(all) + '</span>' : '') + ic('star', 64) + '<span><span class="cbig">Кодекс</span><span class="csub">Достижения: ' + got(all) + ' из ' + all.length + '. Нажми на раздел, чтобы открыть список.</span></span></button>' +
+    '<div class="cgrid">' + CODEX.map(tile).join('') + '</div>' +
+    (list ? '<div class="clist">' + list.map((id) => { const a = ACH.find((x) => x[0] === id); return '<div class="crow' + (S.ach[id] ? ' got' : '') + '"><span class="cmark">' + (S.ach[id] ? '✓' : '') + '</span><span>' + esc(a[2]) + '</span><span class="small">' + (S.ach[id] ? new Date(S.ach[id]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : 'закрыто') + '</span></div>'; }).join('') + '</div>' : '');
+}
 function viewToday() {
   const p = S.profile, prog = buildProgram(p), w = prog.week[wdIdx()], d = today(), b = boss(), qs = quests();
   const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
@@ -268,7 +298,10 @@ function viewToday() {
     '<div class="card contract boss' + (b.dead ? ' dead' : '') + '"><h2 class="c-title">' + esc(b.name) + ' <span class="c-count">[' + fmtN(Math.min(b.dmg, b.hp)) + '/' + fmtN(b.hp) + ']</span></h2><span class="stripe-tag">' + (b.dead ? 'Повержен' : 'Босс недели') + '</span>' +
     '<canvas class="banner-art" data-banner="boss" data-tone="mag" data-seed="' + esc(b.name) + '" role="img" aria-label="Иллюстрация босса"></canvas>' +
     '<p class="c-desc">' + b.face + ' Каждое очко опыта бьёт его. Осталось: ' + (b.dead ? '0' : fmtN(b.hp - b.dmg)) + ' HP.</p>' + bar(100 - b.dmg / b.hp * 100, 'hp') + '</div>' +
-    '<div class="card"><span class="eyebrow">Задания на сегодня</span>' + qs.map((q) => { const done = d.q.indexOf(q.id) >= 0; return '<div class="quest' + (done ? ' done' : '') + '"><span class="qt">' + esc(q.text) + ' <span class="c-count">[' + Math.min(q.have, q.need) + '/' + q.need + ']</span></span><span class="rw">' + (done ? 'готово' : '+40 XP') + '</span>' + bar(q.have / q.need * 100, 'thin' + (q.inner ? ' inner' : '')) + '</div>'; }).join('') + '</div>' +
+    '<span class="eyebrow">Задания на сегодня</span>' + qs.map((q) => { const done = d.q.indexOf(q.id) >= 0, isEx = !!EX[q.id]; return '<div class="task' + (done ? ' done' : '') + '"><h3 class="t-title">' + esc(isEx ? EX[q.id].name : 'Тренировка дня') + '</h3>' +
+      '<div class="t-meta"><span class="t-chips"><span class="t-chip">' + (done ? 'Готово' : !isEx ? 'Вся программа' : q.inner ? 'Внутренние' : 'Внешние') + '</span>' + (isEx ? '<button class="t-btn" data-a="free" data-ex="' + q.id + '" aria-label="Начать: ' + esc(EX[q.id].name) + '">' + ic('play', 20) + '</button><button class="t-btn ghost" data-a="how" data-ex="' + q.id + '" aria-label="Как делать: ' + esc(EX[q.id].name) + '">' + ic('info', 20) + '</button>' : '') + '</span>' +
+      '<span class="t-rw">' + ic('up', 18) + '<b>' + (done ? '✓' : '+40') + '</b></span></div>' +
+      '<p class="t-desc">' + esc(q.text) + '. Сделано: ' + Math.min(q.have, q.need) + ' из ' + q.need + '.</p>' + bar(q.have / q.need * 100, 'thin') + '</div>'; }).join('') +
     '<div class="branches"><div class="card branch out"><h3>Внешние мышцы</h3><div class="lv">' + io.L + '</div><div class="small muted" style="margin-bottom:6px">то, что видно в зеркале</div>' + bar(io.pct) + '</div><div class="card branch in"><h3>Внутренние мышцы</h3><div class="lv">' + ii.L + '</div><div class="small muted" style="margin-bottom:6px">кор, осанка, суставы</div>' + bar(ii.pct, 'inner') + '</div></div>';
 }
 function streakCard() {
@@ -334,7 +367,7 @@ function viewHero() {
     '<div class="kv"><div><b>' + S.sessions + '</b><span>тренировок</span></div><div><b>' + S.streak.best + '</b><span>лучшая серия, дней</span></div><div><b>' + fmtN(S.kg) + '</b><span>кг железа поднято</span></div><div><b>' + d + '</b><span>активных дней</span></div></div>' +
     '<div class="card"><span class="eyebrow" style="color:var(--fire2)">Внешние мышцы</span>' + skills('out') + '</div>' +
     '<div class="card"><span class="eyebrow" style="color:var(--inner)">Внутренние мышцы</span>' + skills('in') + '</div>' +
-    '<div><span class="eyebrow">Достижения ' + Object.keys(S.ach).length + ' из ' + ACH.length + '</span><div class="achs" style="margin-top:8px">' + ACH.map((a) => '<div class="ach' + (S.ach[a[0]] ? ' got' : '') + '"><i>' + a[1] + '</i>' + a[2] + '</div>').join('') + '</div></div>' +
+    codex() +
     '<button class="btn block" data-a="share-hero">Поделиться прогрессом</button>' + inviteCard() +
     '<div class="card"><span class="eyebrow">Настройки</span><div class="toggle"><span>Голос считает повторения</span><button class="sw" data-a="tg-voice" aria-pressed="' + !!S.set.voice + '" aria-label="Голос"></button></div><div class="toggle"><span>Звук на каждый повтор</span><button class="sw" data-a="tg-sound" aria-pressed="' + !!S.set.sound + '" aria-label="Звук"></button></div><div class="toggle"><span>Мои данные и план</span><button class="link" data-a="edit">Изменить</button></div><div class="toggle"><span>Версия</span><span class="muted small">' + esc(BUILD || 'нет данных') + '</span></div><div class="toggle"><span>Сбросить весь прогресс</span><button class="link" data-a="reset" style="color:var(--bad)">Сбросить</button></div></div>';
 }
@@ -621,6 +654,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'start-day' || a === 'start-wd') { const w = buildProgram(S.profile).week[a === 'start-wd' ? +b.dataset.i : wdIdx()]; startRun(w.items, w.name, a === 'start-day' || +b.dataset.i === wdIdx()); }
   else if (a === 'how') showHow(b.dataset.ex);
+  else if (a === 'codex') { codexOpen = codexOpen === b.dataset.c ? '' : b.dataset.c; render(); }
   else if (a === 'how-close') hideHow();
   else if (a === 'free') { hideHow(); const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
   else if (a === 'skip-count') go();
