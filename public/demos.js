@@ -130,19 +130,36 @@ function drawSea(cv, t) {
   for (let y = hz; y < H; y++) { const d = (y - hz) / (H - hz), step = 2 + d * 9, ph = s * (4 + d * 22); for (let x = -12; x < W + 12; x += step) { const xx = x + Math.sin(y * .9 + x * .3) * step * .5 + ((ph + y * 3.7) % step), v = Math.sin(x * 1.7 + y * 2.3 + s * 2) * .5 + .5; if (v > .38) { const c = Math.floor(70 + v * 150 * (.45 + d * .55)); g.fillStyle = 'rgb(' + c + ',' + c + ',' + (c + 4) + ')'; g.fillRect(Math.floor(xx), y, Math.max(1, Math.floor(step * (.3 + v * .4))), 1); } } }
 }
 // Крупинки, собирающиеся в гребни: фон экрана запуска
-let grains = null;
+let grains = null, logoPts = null, logoAsk = false;
+// Точки логотипа: берём светлые пиксели картинки, из них частицы и соберут кольцо
+function loadLogoPts() {
+  if (logoAsk) return; logoAsk = true;
+  const im = new Image(); im.onload = () => { try { const n = 132, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.drawImage(im, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data, r = hash('logo'), out = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = (y * n + x) * 4, l = (d[o] + d[o + 1] + d[o + 2]) / 3; if (l > 70 && r() < .25 + l / 340) out.push([x / n - .5, y / n - .5, l, d[o] > d[o + 1] * 1.5 ? 1 : 0, r(), r()]); }
+    logoPts = out; } catch (e) { logoPts = []; } };
+  im.onerror = () => { logoPts = []; }; im.src = '/logo-mark.png';
+}
 function drawDunes(cv, t) {
-  const W = 150, H = 300; if (cv.width !== W) { cv.width = W; cv.height = H; }
-  if (!grains) { const r = hash('dunes'); grains = Array.from({ length: 16000 }, () => [r() * W, r() * H, r(), r()]); }
-  const g = cv.getContext('2d'), s = t / 1000; g.fillStyle = '#0B0B0D'; g.fillRect(0, 0, W, H);
+  const W = 300, H = 600; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (!grains) { const r = hash('dunes'); grains = Array.from({ length: 16000 }, () => [r() * 150, r() * 300, r(), r()]); }
+  loadLogoPts(); if (cv._t0 == null) cv._t0 = t;
+  const g = cv.getContext('2d'), s = t / 1000, age = (t - cv._t0) / 1000; g.fillStyle = '#0B0B0D'; g.fillRect(0, 0, W, H);
   const img = g.getImageData(0, 0, W, H), px = img.data;
-  // крупинки плавно плывут вбок; яркость делится между двумя соседними точками, чтобы не было рывков
   const put = (o, c, w, org) => { if (org) { px[o] = Math.min(255, px[o] + 255 * w); px[o + 1] = Math.min(255, px[o + 1] + 120 * w); px[o + 2] = Math.min(255, px[o + 2] + 60 * w); } else { px[o] = Math.min(255, px[o] + c * w); px[o + 1] = Math.min(255, px[o + 1] + c * w); px[o + 2] = Math.min(255, px[o + 2] + (c + 6) * w); } };
-  for (let i = 0; i < grains.length; i++) { const p = grains[i], y = p[1]; let x = (p[0] + s * (2 + p[3] * 4)) % W;
+  // крупинки-дюны: плавно плывут вбок, каждая — квадратик 2×2 с мягким краем
+  for (let i = 0; i < grains.length; i++) { const p = grains[i], y = p[1]; const x = (p[0] + s * (2 + p[3] * 4)) % 150;
     let dens = .015; for (let k = 0; k < 5; k++) { const ry = 30 + k * 58 + Math.sin(x * .035 + k * 1.9 + s * .18) * 22 + Math.sin(x * .09 + k + s * .1) * 7, dy = y - ry; dens += dy > 0 ? Math.exp(-dy / 20) * 1.1 : Math.exp(dy / 2.5) * 1.1; }
-    const vis = Math.max(0, Math.min(1, (dens - p[2]) * 18 + 1)); if (vis <= 0) continue;   // мягкое появление вместо мигания
-    const tw = .55 + .45 * Math.sin(s * 2.4 + p[3] * 40), c = (120 + 135 * tw * p[3]) * vis, x0 = Math.floor(x), fx = x - x0, row = Math.floor(y) * W, org = p[3] > .988;
-    put((row + x0) * 4, c, 1 - fx, org); put((row + (x0 + 1) % W) * 4, c, fx, org); }
+    const vis = Math.max(0, Math.min(1, (dens - p[2]) * 18 + 1)); if (vis <= 0) continue;
+    const tw = .55 + .45 * Math.sin(s * 2.4 + p[3] * 40), c = (120 + 135 * tw * p[3]) * vis, X = x * 2, x0 = Math.floor(X), fx = X - x0, org = p[3] > .988;
+    for (let r2 = 0; r2 < 2; r2++) { const row = (Math.floor(y) * 2 + r2) * W; put((row + x0) * 4, c, 1 - fx, org); put((row + (x0 + 1) % W) * 4, c, 1, org); put((row + (x0 + 2) % W) * 4, c, fx, org); } }
+  // частицы слетаются в кольцо логотипа, затем уступают место чёткой картинке
+  if (logoPts && logoPts.length && cv.clientWidth) { const sx = W / cv.clientWidth, sy = H / cv.clientHeight, cxp = W / 2, cyp = (cv.clientHeight * .1 + 75) * sy, szx = 150 * sx, szy = 150 * sy, fade = Math.max(0, Math.min(1, 1 - (age - 2.0) / .7));
+    if (fade > 0) for (let i = 0; i < logoPts.length; i++) { const q = logoPts[i], k = Math.max(0, Math.min(1, (age - .15 - q[4] * .55) / 1.15)), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      const tx = cxp + q[0] * szx, ty = cyp + q[1] * szy, a0 = q[5] * 6.283, rad = (.45 + q[4] * .75) * H * .5, bx = cxp + Math.cos(a0) * rad * .8, by = cyp + H * .22 + Math.sin(a0) * rad * .6;
+      const sw = (1 - e) * 34 * Math.sin(k * 5 + q[5] * 6), x = bx + (tx - bx) * e + Math.cos(a0 + 1.6) * sw, y = by + (ty - by) * e + Math.sin(a0 + 1.6) * sw;
+      if (x < 0 || x >= W - 1 || y < 0 || y >= H - 1) continue;
+      const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, c = q[2] * (.55 + .45 * e) * fade * (.85 + .15 * Math.sin(s * 5 + q[5] * 30)), o = (y0 * W + x0) * 4;
+      put(o, c, (1 - fx) * (1 - fy), q[3]); put(o + 4, c, fx * (1 - fy), q[3]); put(o + W * 4, c, (1 - fx) * fy, q[3]); put(o + W * 4 + 4, c, fx * fy, q[3]); } }
   g.putImageData(img, 0, 0);
 }
 // Слоистый рельеф из изолиний: шапка рейтинга

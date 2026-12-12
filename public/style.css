@@ -761,7 +761,7 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 
 /* Запуск: плавная анимация без рывков */
 .bootfx .fr{animation:frIn .7s ease-out forwards}
-.boot-logo{animation:logoSpin 28s linear infinite,logoIn .8s ease-out both;will-change:transform}
+.boot-logo{animation:logoSpin 28s linear 2s infinite,logoIn .7s ease-out 2s both;will-change:transform}
 @keyframes logoSpin{from{transform:translateX(-50%) rotate(0)}to{transform:translateX(-50%) rotate(360deg)}}
 @keyframes logoIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.boot-logo{animation:none}}
