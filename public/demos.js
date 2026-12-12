@@ -113,13 +113,29 @@ function drawWarp(cv, t) {
     const ay = H - 8 - Math.floor((s * 30 + l[3] * 40) % 1) , ax = Math.round(l[0] + Math.sin(ay * l[2] + l[3] + s * .5) * l[1] * (l[4] ? 1 : .15)); g.fillRect(ax - 1, ay + 1, 3, 1); g.fillRect(ax - 2, ay + 2, 5, 1); g.fillRect(ax - 2, ay + 3, 1, 1); g.fillRect(ax + 2, ay + 3, 1, 1); });
   g.fillStyle = '#F2F2EE'; [26, 63].forEach((x) => { for (let k = 0; k < 6; k++) { const y = Math.floor((k * 30 + s * 30) % (H + 6)) - 3; g.fillRect(x - 1, y, 3, 1); g.fillRect(x, y - 1, 1, 3); } });
 }
+// Заставка: серое море, остров-кузня с оранжевыми огнями. Всё рисуется здесь, готовых картинок нет.
+let sea = null;
+function drawSea(cv, t) {
+  const W = 168, H = 72, hz = 28; if (cv.width !== W) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'), s = t / 1000;
+  if (!sea) { const r = hash('sea'); sea = { cl: Array.from({ length: 46 }, () => [r() * W, r() * (hz - 2), 6 + r() * 26, r()]), bl: [], rk: [] };
+    for (let i = 0; i < 26; i++) { const w = 3 + Math.floor(r() * 7), h = 3 + Math.floor(r() * 14), x = 66 + Math.floor(r() * 30), y = hz - 2 - h - Math.floor(r() * 10); sea.bl.push([x, Math.max(1, y), w, h, r() < .34 ? '#F2551E' : ['#E9E9E6', '#BDBDBA', '#8C8C8A', '#5E5E5C'][Math.floor(r() * 4)]]); }
+    for (let i = 0; i < 40; i++) { const x = 44 + r() * 84, d = Math.abs(x - 86) / 44, h = 2 + (1 - d) * 9 * r(); sea.rk.push([Math.floor(x), hz - Math.floor(h), 3 + Math.floor(r() * 6), Math.ceil(h), r() < .5 ? '#2C2C2E' : '#474749']); } }
+  const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#2E2E31'); sky.addColorStop(1, '#6A6A6E'); g.fillStyle = sky; g.fillRect(0, 0, W, hz);
+  sea.cl.forEach((c) => { g.fillStyle = c[3] > .5 ? 'rgba(160,160,165,.35)' : 'rgba(20,20,22,.4)'; g.fillRect(Math.floor((c[0] + s * (1 + c[3] * 2)) % (W + 30)) - 30, Math.floor(c[1]), Math.floor(c[2]), 1 + Math.floor(c[3] * 2)); });
+  sea.rk.forEach((b) => { g.fillStyle = b[4]; g.fillRect(b[0], b[1], b[2], b[3]); });
+  sea.bl.forEach((b, i) => { g.fillStyle = b[4]; g.fillRect(b[0], b[1], b[2], b[3]); if (b[4] === '#F2551E' && Math.floor(s * 2 + i) % 5 === 0) { g.fillStyle = '#FFB08A'; g.fillRect(b[0], b[1], b[2], 1); } });
+  g.fillStyle = '#1D1D1F'; for (let i = 0; i < 5; i++) g.fillRect(72 + i * 4, hz - 12, 1, 9);
+  g.fillStyle = '#19191B'; g.fillRect(0, hz, W, H - hz);
+  for (let y = hz; y < H; y++) { const d = (y - hz) / (H - hz), step = 2 + d * 9, ph = s * (4 + d * 22); for (let x = -12; x < W + 12; x += step) { const xx = x + Math.sin(y * .9 + x * .3) * step * .5 + ((ph + y * 3.7) % step), v = Math.sin(x * 1.7 + y * 2.3 + s * 2) * .5 + .5; if (v > .38) { const c = Math.floor(70 + v * 150 * (.45 + d * .55)); g.fillStyle = 'rgb(' + c + ',' + c + ',' + (c + 4) + ')'; g.fillRect(Math.floor(xx), y, Math.max(1, Math.floor(step * (.3 + v * .4))), 1); } } }
+}
 // Один общий цикл рисует все схемы, которые сейчас есть на странице.
 let started = false;
 export function startDemos() {
   if (started) return; started = true;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let last = 0;
-  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
+  const loop = (t) => { requestAnimationFrame(loop); if (t - last < 33) return; last = t; if (document.hidden) return; document.querySelectorAll('canvas[data-demo]').forEach((cv) => { if (cv.offsetParent !== null) draw(cv, cv.dataset.demo, still ? 1100 : t); }); document.querySelectorAll('canvas[data-sea]').forEach((cv) => { if (cv.offsetParent !== null) drawSea(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-warp]').forEach((cv) => { if (cv.offsetParent !== null) drawWarp(cv, still ? 0 : t); }); document.querySelectorAll('canvas[data-rain]').forEach((cv) => { if (cv.offsetParent !== null) drawRain(cv, still ? 0 : t); }); const tick = still ? 0 : Math.floor(t / 900); document.querySelectorAll('canvas[data-banner]').forEach((cv) => { if (cv.offsetParent !== null && cv.dataset.tick !== String(tick)) { cv.dataset.tick = tick; drawBanner(cv, tick); } }); };
   requestAnimationFrame(loop);
 }
 export const demoTag = (id, size) => '<canvas class="demo" data-demo="' + id + '" style="width:' + size + 'px;height:' + size + 'px" role="img" aria-label="Схема движения"></canvas>';

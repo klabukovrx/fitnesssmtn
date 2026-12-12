@@ -650,3 +650,11 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .dos-foot .tags{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
 .dos-foot .tag{font-size:10px}
 .dos .go{flex:none;font-family:var(--display);font-weight:900;font-size:12px;text-transform:uppercase;background:var(--fire);color:var(--on);border:0;padding:9px 10px;min-height:36px}
+
+/* Заставка в «киношной» рамке */
+.cine{background:#17181C;margin:-4px -14px 0;padding:10px 0 8px;color:#8A8E9A;font-size:7.5px;line-height:1.5;text-transform:uppercase;letter-spacing:.03em}
+.cine canvas{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+.cine-top,.cine-bot{display:flex;justify-content:space-between;padding:0 24%;height:20px}
+.cine-top span,.cine-bot span{border-left:1px solid #6A6E78;padding-left:5px}
+.cine-top{align-items:flex-end}.cine-top span{padding-top:8px}
+.cine p{margin:2px 0 0 12px;color:#8A8E9A;font-size:7.5px}
