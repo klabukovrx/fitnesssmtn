@@ -525,3 +525,17 @@ canvas.demo{background:rgba(9,8,52,.75);border-color:var(--line)}
 .sq-tag.t1{background:#2BD9FF}.sq-tag.t2{background:#FF4FC3}.sq-tag.t3{background:#E4F23A}
 .sq-you{flex:none;font-family:var(--mono);font-size:11px;text-transform:uppercase;color:var(--fire)}
 .sq.me{background:rgba(228,242,58,.1);margin:0 -14px;padding-left:14px;padding-right:14px}
+
+/* Карта недели */
+.wmap{display:block;width:100%;height:auto;border:1px solid #4A4D54;background:#2A2D3A}
+.wmap text{font-family:var(--display);font-weight:800;font-size:11px;fill:#F2F2EE;letter-spacing:.01em}
+.mz-box{fill:rgba(20,21,28,.85);stroke:#F2F2EE;stroke-width:1}
+.mz.now .mz-box{stroke:#F2E21A;fill:rgba(40,38,6,.9)} .mz.now text{fill:#F2E21A} .mz.now .mz-sq{fill:#F2E21A}
+.mz.miss .mz-box{stroke:#FF2D55;fill:rgba(60,6,20,.85)} .mz.miss text{fill:#FF2D55} .mz.miss .mz-sq{fill:#FF2D55}
+.mz.done .mz-box{fill:#F2F2EE} .mz.done text{fill:#14151C}
+.mz.rest text{fill:#C9CDE4;font-weight:700}
+.mz[data-a]{cursor:pointer}
+.wmap .mz-me{font-size:8px;fill:#14151C}
+.wmap .mz-boss{font-size:9px;fill:#FF2D55}
+.mz-dead .mz-boss{fill:#9A9EAB}
+.wmap .mz-foot{font-family:var(--mono);font-size:8px;fill:#8A93B4;font-weight:400}
