@@ -783,8 +783,9 @@ function bindOnboard() {
   form.addEventListener('submit', (e) => {
     e.preventDefault(); track('onb');
     const n = (id) => ($(id) ? parseFloat(String($(id).value).replace(',', '.')) : NaN);
-    const age = Math.round(n('#f-age')), h = own ? Math.round(n('#f-h')) : 0, w = own ? Math.round(n('#f-w') * 10) / 10 : 0, city = own ? $('#f-city').value.trim() : '';
-    let lat = own ? cityLat(city) : null; if (own && lat == null && latSel.value !== '') lat = +latSel.value;
+    const old = S.profile || {}; // в виде юзера рост, вес и город не спрашиваются — сохраняем прежние
+    const age = Math.round(n('#f-age')), h = own ? Math.round(n('#f-h')) : old.h || 0, w = own ? Math.round(n('#f-w') * 10) / 10 : old.w || 0, city = own ? $('#f-city').value.trim() : old.city || '';
+    let lat = own ? cityLat(city) : old.lat == null ? null : old.lat; if (own && lat == null && latSel.value !== '') lat = +latSel.value;
     const err = !(age >= 12 && age <= 90) ? 'Укажи возраст от 12 до 90 лет.' : !own ? '' : !(h >= 120 && h <= 230) ? 'Укажи рост в сантиметрах, от 120 до 230.' : !(w >= 30 && w <= 250) ? 'Укажи вес в килограммах, от 30 до 250.' : lat == null ? 'Впиши город или выбери климатический пояс: от него зависит план по витамину D.' : '';
     if (err) { $('#f-err').textContent = err; return; }
     const __np = { name: $('#f-name').value.trim().slice(0, 24) || 'Герой', sex: F.sex, age, h, w, city, lat, level: F.level, kb: F.kb, days: F.days, limits: F.limits, start: (S.profile && S.profile.start) || Date.now() };
