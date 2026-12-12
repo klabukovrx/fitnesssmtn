@@ -786,11 +786,17 @@ function showPanel(html) { panel.innerHTML = html; panel.hidden = false; }
 function hidePanel() { panel.hidden = true; panel.innerHTML = ''; }
 
 /* ================= Подсказка по технике ================= */
-function showHow(id) {
-  const ex = EX[id]; let el = $('#sheet');
+let howGuide = false;
+const GICON = { legs: 'up', push: 'flame', pull: 'crown', core: 'core', stab: 'star' };
+function showHow(id, keep) {
+  const ex = EX[id]; let el = $('#sheet'); if (!keep) howGuide = false;
   if (!el) { el = document.createElement('div'); el.id = 'sheet'; document.body.appendChild(el); }
-  el.innerHTML = '<div class="sheet-card" role="dialog" aria-label="' + esc(ex.name) + '"><div class="demo-stage">' + demoTag(id, 230) + '</div><h2>' + esc(ex.name) + '</h2><div class="tags" style="justify-content:center">' + tagOf(id) + '</div>' +
-    '<ul class="list" style="text-align:left"><li><b>Как делать.</b> ' + esc(ex.cue) + '.</li><li><b>Частая ошибка.</b> ' + esc(MISTAKE[id] || '') + '</li>' + (ex.det ? '<li><b>Камера.</b> Поставь телефон: ' + esc(ex.view) + '. Оранжевая линия на схеме показывает суставы, по которым идёт счёт.</li>' : '<li><b>Счёт.</b> ' + (ex.hold ? 'Таймер запускается кнопкой.' : 'Повторения отмечаются кнопкой «+1».') + '</li>') + '</ul>' +
+  const sub = [exIsInner(id) ? 'Внутренняя сила' : 'Внешняя мощь', ex.kb ? 'с гирей' : 'свой вес', ex.det ? 'счёт камерой' : ex.hold ? 'на время' : 'ручной счёт'].join(' · ');
+  const abil = Object.keys(ex.g || {}).sort((a, b) => ex.g[b] - ex.g[a]).map((g) => '<li>' + ic(GICON[g] || 'star', 26) + '<b>' + GROUPS[g][0] + '</b><span>' + Math.round(ex.g[g] * 100) + '%</span></li>').join('');
+  const guide = '<ul class="list" style="text-align:left"><li><b>Как делать.</b> ' + esc(ex.cue) + '.</li><li><b>Частая ошибка.</b> ' + esc(MISTAKE[id] || '') + '</li>' + (ex.det ? '<li><b>Камера.</b> Поставь телефон: ' + esc(ex.view) + '. Оранжевая линия на схеме показывает суставы, по которым идёт счёт.</li>' : '<li><b>Счёт.</b> ' + (ex.hold ? 'Таймер запускается кнопкой.' : 'Повторения отмечаются кнопкой «+1».') + '</li>') + '</ul>';
+  el.innerHTML = '<div class="sheet-card klass" role="dialog" aria-label="' + esc(ex.name) + '"><div class="kl-art"><div class="demo-stage">' + demoTag(id, 230) + '</div><i class="kl-grid"></i><b class="kl-gx g1"></b><b class="kl-gx g2"></b><b class="kl-gx g3"></b><span class="kl-ret"><u></u><em>01 Подход<br>+' + ex.xp + ' XP</em></span></div>' +
+    '<div class="kl-panel"><h2>' + esc(ex.name) + '</h2><p class="kl-sub">' + sub + '</p><ul class="kl-ab">' + abil + '</ul>' +
+    '<button class="kl-guide" data-a="how-guide" data-ex="' + id + '" aria-expanded="' + howGuide + '"><kbd>' + (howGuide ? '−' : '?') + '</kbd>Руководство</button>' + (howGuide ? guide : '') + '</div>' +
     '<div style="display:flex;flex-direction:column;gap:8px"><button class="btn fire block" data-a="free" data-ex="' + id + '">Начать упражнение</button><button class="btn block" data-a="how-close">Закрыть</button></div></div>';
   el.hidden = false;
 }
@@ -807,6 +813,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'track') { trackOpen = trackOpen === b.dataset.g ? '' : b.dataset.g; render(); }
   else if (a === 'codex') { codexOpen = codexOpen === b.dataset.c ? '' : b.dataset.c; render(); }
   else if (a === 'how-close') hideHow();
+  else if (a === 'how-guide') { howGuide = !howGuide; showHow(b.dataset.ex, true); }
   else if (a === 'free') { hideHow(); const id = b.dataset.ex, lv = S.profile.level, n = EX[id].hold ? [20, 40, 60][lv] : id === 'tgu' ? [2, 4, 6][lv] : [8, 12, 16][lv]; startRun([{ ex: id, sets: 1, n }], 'Свободная тренировка', false); }
   else if (a === 'skip-count') go();
   else if (a === 'skip-prep') { if (run && run.skipPrep) run.skipPrep(); }
