@@ -454,7 +454,7 @@ function viewGym() {
   const p = S.profile;
   const bars = (id) => { let h = 7; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; let o = ''; for (let i = 0; i < 9; i++) { h = Math.imul(h ^ (h >>> 13), 2246822507) >>> 0; o += '<i style="width:' + (18 + h % 78) + '%' + (i % 4 === 3 ? ';background:none;border:1px solid #F2F2EE;height:5px' : '') + '"></i>'; } return o; };
   const items = '<div class="dos-grid">' + Object.keys(EX).filter((id) => !EX[id].kb || p.kb > 0).map((id) => '<div class="dos' + (exIsInner(id) ? ' in' : '') + '"><button class="dos-top" data-a="how" data-ex="' + id + '" aria-label="Как делать: ' + esc(EX[id].name) + '"><span class="dos-name">' + esc(EX[id].name) + '</span><span class="dos-art"><span class="dos-bars" aria-hidden="true">' + bars(id) + '</span>' + demoTag(id, 104) + '</span></button><div class="dos-foot"><span class="tags">' + tagOf(id) + '</span><button class="go" data-a="free" data-ex="' + id + '">Старт</button></div></div>').join('') + '</div>';
-  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Нажми на упражнение, чтобы посмотреть технику. Где стоит метка «камера», повторения считаются сами.</p>' + mornCard() + items;
+  return '<h2 style="font-size:28px">Зал</h2><p class="muted small" style="margin:-6px 0 0">Свободная тренировка: любое упражнение, опыт идёт в зачёт. Нажми на упражнение, чтобы посмотреть технику. Где стоит метка «камера», повторения считаются сами.</p>' + mornCard() + kbCard() + items;
 }
 // Карта недели: дни как зоны на местности, маршрут между ними, босс — красный ромб
 function weekMap(prog, m, ti) {
@@ -655,6 +655,18 @@ function mornCard() {
     online && ME && !ME.solo ? '<button class="btn fire block" data-a="morn-buy"' + (mornBusy ? ' disabled' : '') + '>Открыть навсегда · ' + price + ' ⭐</button><p class="small muted mrn-note">Оплата звёздами Telegram, один раз.</p>' : '<p class="small muted mrn-note">Покупка доступна внутри Telegram.</p>';
   return '<div class="card mrn" id="morn"><div class="mrn-head"><span class="mrn-sun" aria-hidden="true"></span><div><span class="eyebrow">Сет · 5 минут · всё тело</span><h3>Утренняя зарядка</h3></div>' + (own ? '<span class="mrn-tag">Открыто</span>' : '') + '</div><p class="mrn-desc">Восемь упражнений без снаряжения и почти без пауз: шея, плечи, ноги, грудь, спина и пресс. Камера считает повторения сама.</p><ul class="mrn-list">' + list + '</ul>' + btn + (mornErr ? '<p class="err">' + esc(mornErr) + '</p>' : '') + '</div>';
 }
+// Бесплатный сет с гирей: шесть упражнений на всё тело, около десяти минут
+const KBSET = [['goblet', [8, 10, 12]], ['deadlift', [8, 10, 12]], ['swing', [10, 15, 20]], ['row', [8, 10, 12]], ['press', [5, 6, 8]], ['plank', [20, 30, 40]]];
+const KBW = [8, 12, 16, 20, 24, 32];
+const kbItems = () => { const lv = S.profile.level, back = (S.profile.limits || {}).back; return KBSET.filter((m) => !(back && (m[0] === 'swing' || m[0] === 'deadlift'))).map((m) => ({ ex: m[0], sets: 1, n: m[1][lv] })); };
+function kbCard() {
+  if (!S.profile) return '';
+  const kb = S.profile.kb || 0, it = kbItems();
+  const list = it.map((m) => '<li><span>' + esc(EX[m.ex].name) + '</span><b>' + m.n + (EX[m.ex].hold ? ' с' : '') + '</b></li>').join('');
+  const w = '<div class="kbs-w"><span class="small muted">Вес гири, кг</span><div class="du-chips">' + KBW.map((x) => '<button class="' + (kb === x ? 'on' : '') + '" data-a="kb-w" data-w="' + x + '">' + x + '</button>').join('') + '</div></div>';
+  return '<div class="card mrn kbs" id="kbset"><div class="mrn-head"><span class="kbs-ic" aria-hidden="true"></span><div><span class="eyebrow">Сет · 10 минут · 2 круга</span><h3>Тренировка с гирей</h3></div></div><p class="mrn-desc">Одна гиря и ' + (it.length === 6 ? 'шесть упражнений' : 'четыре упражнения') + ' в два круга: ноги, спина, плечи и пресс. Камера считает повторения сама. Бесплатно.' + (it.length < 6 ? ' Махи и становую убрал — в профиле отмечена спина.' : '') + '</p><ul class="mrn-list">' + list + '</ul>' + w + '<button class="btn fire block" data-a="kb-go"' + (kb ? '' : ' disabled') + '>' + (kb ? 'Начать · гиря ' + kb + ' кг' : 'Выбери вес гири') + '</button></div>';
+}
+function kbGo() { if (!S.profile.kb) return; const it = kbItems(); startRun(it.concat(it.map((x) => Object.assign({}, x))), 'Тренировка с гирей', false); run.rest = 25; }
 function mornGo() {
   if (!mornOwned()) { if (!mornTry()) return mornBuy(); S.set.mtry = 1; save(); }
   const lv = S.profile.level; startRun(MORN.map((m) => ({ ex: m[0], sets: 1, n: m[1][lv] })), 'Утренняя зарядка', false); run.rest = 12;
@@ -1262,6 +1274,8 @@ document.addEventListener('click', (e) => {
   else if (a === 'frz-shop') shopOpen();
   else if (a === 'bk-now') { toast('Делаю копию базы…'); api('/api/admin/backup', { method: 'POST', body: {} }).then((r) => toast(r.sent ? 'Копия отправлена тебе в Telegram' : r.ok ? 'Копия сохранена на диске' : 'Не получилось', r.sent ? '' : 'Бот не смог отправить файл')).catch(() => toast('Не получилось сделать копию')); }
   else if (a === 'morn-go') mornGo();
+  else if (a === 'kb-go') kbGo();
+  else if (a === 'kb-w') { S.profile.kb = +b.dataset.w; save(); render(); }
   else if (a === 'du-new') { DU.err = ''; duelSheet(); loadDuels(true); }
   else if (a === 'du-pick') { DU.f.to = +b.dataset.id; duelSheet(); }
   else if (a === 'du-kind') { DU.f.kind = b.dataset.k; duelSheet(); }

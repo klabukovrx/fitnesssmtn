@@ -948,3 +948,9 @@ body.enter #tabs{animation:enTabs .5s cubic-bezier(.2,.7,.2,1) .2s both}
 #cam.split .live-bar span{display:none}
 #cam.split .live-bar i{padding:0;font-size:26px}
 #cam.split .cam-view{z-index:4}
+
+/* Сет с гирей */
+.kbs{margin-top:12px}
+.kbs-ic{flex:none;width:44px;height:44px;background:linear-gradient(var(--fire),var(--fire)) 50% 100%/34px 26px no-repeat,linear-gradient(var(--surface),var(--surface)) 50% 7px/12px 11px no-repeat,linear-gradient(var(--fire),var(--fire)) 50% 2px/22px 18px no-repeat}
+.kbs-w{margin:0 0 12px}
+.kbs-w .du-chips{margin-top:6px}
