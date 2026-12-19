@@ -77,16 +77,16 @@ const fmtN = (n) => Math.round(n).toLocaleString('ru-RU');
 // det.j: три сустава, угол в среднем. lo/hi: пороги угла. on: где засчитываем повтор.
 // guard: 'horiz' = корпус горизонтально (чтобы отжимание не считалось стоя).
 const EX = {
-  squat:   { name: 'Приседания', xp: 2, g: { legs: 1 }, view: 'боком или вполоборота, видно от головы до стоп', cue: 'Таз назад, колени по линии носков, спина прямая', det: { j: ['hip', 'knee', 'ankle'], lo: 105, hi: 160, on: 'hi', shallow: 'Глубже!' } },
-  goblet:  { name: 'Гоблет-приседания', kb: 1, xp: 3, g: { legs: .8, core: .2 }, view: 'боком или вполоборота, видно от головы до стоп', cue: 'Гиря у груди, локти вниз, садись между пяток', det: { j: ['hip', 'knee', 'ankle'], lo: 105, hi: 160, on: 'hi', shallow: 'Глубже!' } },
-  pushup:  { name: 'Отжимания', xp: 3, g: { push: .8, core: .2 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Тело одной линией, локти под 45°', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'hi', guard: 'horiz', shallow: 'Ниже грудь!' } },
-  swing:   { name: 'Махи гирей', kb: 1, xp: 3, g: { pull: .5, stab: .3, legs: .2 }, view: 'строго боком, видно всё тело', cue: 'Это наклон, не присед. Выстреливай тазом, руки как верёвки', det: { j: ['shoulder', 'hip', 'knee'], lo: 130, hi: 163, on: 'hi' } },
-  deadlift:{ name: 'Становая тяга с гирей', kb: 1, xp: 3, g: { pull: .6, legs: .4 }, view: 'строго боком, видно всё тело', cue: 'Спина прямая, гиря идёт вдоль ног', det: { j: ['shoulder', 'hip', 'knee'], lo: 120, hi: 163, on: 'hi', shallow: 'Наклонись ниже' } },
-  lunge:   { name: 'Выпады назад', xp: 3, g: { legs: .7, stab: .3 }, view: 'боком, видно от головы до стоп', cue: 'Шаг назад, оба колена под 90°, корпус ровно', det: { j: ['hip', 'knee', 'ankle'], lo: 110, hi: 158, on: 'hi', both: 1, shallow: 'Глубже!' } },
-  bridge:  { name: 'Ягодичный мост', xp: 2, g: { stab: .8, core: .2 }, view: 'телефон на полу сбоку', cue: 'Толкай пятками, вверху сожми ягодицы на секунду', det: { j: ['shoulder', 'hip', 'knee'], lo: 140, hi: 162, on: 'hi', guard: 'horiz' } },
-  press:   { name: 'Жим гири над головой', kb: 1, xp: 4, g: { push: .7, stab: .3 }, view: 'лицом к камере, видно от пояса до поднятой руки', cue: 'Рёбра вниз, ягодицы зажаты, рука уходит точно вверх', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 155, on: 'hi', top: 'wristUp', pickMoving: 1 } },
-  row:     { name: 'Тяга гири в наклоне', kb: 1, xp: 3, g: { pull: .9, core: .1 }, view: 'боком, рабочая рука к камере', cue: 'Спина прямая, локоть идёт к карману', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'lo', pickMoving: 1 } },
-  plank:   { name: 'Планка', hold: 1, xp: .5, g: { core: 1 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Таз подкручен, живот втянут, не провисай', det: { hold: 1, j: ['shoulder', 'hip', 'ankle'], min: 150, guard: 'horiz' } },
+  squat:   { name: 'Приседания', xp: 2, g: { legs: 1 }, view: 'боком или вполоборота, видно от головы до стоп', cue: 'Таз назад, колени по линии носков, спина прямая', det: { j: ['hip', 'knee', 'ankle'], lo: 105, hi: 160, on: 'hi', shallow: 'Глубже!', also: [{ j: ['shoulder', 'hip', 'knee'], reach: 132, hint: 'Отводи таз назад и садись' }, { pos: 'hipOverKnee', reach: .62, hint: 'Опускай таз ниже' }] } },
+  goblet:  { name: 'Гоблет-приседания', kb: 1, xp: 3, g: { legs: .8, core: .2 }, view: 'боком или вполоборота, видно от головы до стоп', cue: 'Гиря у груди, локти вниз, садись между пяток', det: { j: ['hip', 'knee', 'ankle'], lo: 105, hi: 160, on: 'hi', shallow: 'Глубже!', also: [{ j: ['shoulder', 'hip', 'knee'], reach: 132, hint: 'Отводи таз назад и садись' }, { pos: 'hipOverKnee', reach: .62, hint: 'Опускай таз ниже' }] } },
+  pushup:  { name: 'Отжимания', xp: 3, g: { push: .8, core: .2 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Тело одной линией, локти под 45°', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'hi', guard: 'horiz', shallow: 'Ниже грудь!', also: [{ j: ['shoulder', 'hip', 'ankle'], keep: 138, hint: 'Держи тело прямым, не прогибайся' }] } },
+  swing:   { name: 'Махи гирей', kb: 1, xp: 3, g: { pull: .5, stab: .3, legs: .2 }, view: 'строго боком, видно всё тело', cue: 'Это наклон, не присед. Выстреливай тазом, руки как верёвки', det: { j: ['shoulder', 'hip', 'knee'], lo: 130, hi: 163, on: 'hi', also: [{ j: ['hip', 'knee', 'ankle'], keep: 95, hint: 'Это наклон, а не присед: меньше сгибай колени' }, { pos: 'wristOverHip', rise: .3, hint: 'Доводи гирю до уровня груди' }] } },
+  deadlift:{ name: 'Становая тяга с гирей', kb: 1, xp: 3, g: { pull: .6, legs: .4 }, view: 'строго боком, видно всё тело', cue: 'Спина прямая, гиря идёт вдоль ног', det: { j: ['shoulder', 'hip', 'knee'], lo: 120, hi: 163, on: 'hi', shallow: 'Наклонись ниже', also: [{ pos: 'wristUnderKnee', rise: -.2, hint: 'Опускай гирю ниже колен' }, { j: ['hip', 'knee', 'ankle'], keep: 80, hint: 'Меньше сгибай колени, работай тазом' }] } },
+  lunge:   { name: 'Выпады назад', xp: 3, g: { legs: .7, stab: .3 }, view: 'боком, видно от головы до стоп', cue: 'Шаг назад, оба колена под 90°, корпус ровно', det: { j: ['hip', 'knee', 'ankle'], lo: 110, hi: 158, on: 'hi', both: 1, shallow: 'Глубже!', also: [{ j: ['hip', 'knee', 'ankle'], other: 1, reach: 142, hint: 'Сгибай и вторую ногу' }, { pos: 'torsoLean', stay: 48, hint: 'Держи корпус прямо' }] } },
+  bridge:  { name: 'Ягодичный мост', xp: 2, g: { stab: .8, core: .2 }, view: 'телефон на полу сбоку', cue: 'Толкай пятками, вверху сожми ягодицы на секунду', det: { j: ['shoulder', 'hip', 'knee'], lo: 140, hi: 162, on: 'hi', guard: 'horiz', also: [{ j: ['hip', 'knee', 'ankle'], stay: 142, hint: 'Согни колени, стопы ближе к тазу' }] } },
+  press:   { name: 'Жим гири над головой', kb: 1, xp: 4, g: { push: .7, stab: .3 }, view: 'лицом к камере, видно от пояса до поднятой руки', cue: 'Рёбра вниз, ягодицы зажаты, рука уходит точно вверх', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 155, on: 'hi', top: 'wristUp', pickMoving: 1, also: [{ pos: 'wristOverNose', rise: .1, hint: 'Выжимай гирю выше головы' }, { pos: 'torsoLean', stay: 32, hint: 'Стой ровно, не отклоняйся' }] } },
+  row:     { name: 'Тяга гири в наклоне', kb: 1, xp: 3, g: { pull: .9, core: .1 }, view: 'боком, рабочая рука к камере', cue: 'Спина прямая, локоть идёт к карману', det: { j: ['shoulder', 'elbow', 'wrist'], lo: 100, hi: 150, on: 'lo', pickMoving: 1, also: [{ pos: 'torsoLean', keep: 20, hint: 'Наклонись вперёд, спина прямая' }] } },
+  plank:   { name: 'Планка', hold: 1, xp: .5, g: { core: 1 }, view: 'телефон на полу сбоку, видно всё тело', cue: 'Таз подкручен, живот втянут, не провисай', det: { hold: 1, j: ['shoulder', 'hip', 'ankle'], min: 150, guard: 'horiz', also: [{ j: ['hip', 'knee', 'ankle'], keep: 148, hint: 'Выпрями ноги, колени не на полу' }] } },
   sideplank:{ name: 'Боковая планка', hold: 1, xp: .5, g: { core: .6, stab: .4 }, cue: 'Половину времени на каждую сторону. Таз не опускай' },
   armswing:{ name: 'Махи руками', xp: 1, g: { push: .6, stab: .4 }, view: 'лицом к камере, видно от головы до пояса', cue: 'Прямые руки через стороны вверх над головой и вниз к бёдрам. Плечи не поднимай к ушам', det: { arms: 1 } },
   headturn:{ name: 'Повороты головы', xp: 1, g: { stab: 1 }, view: 'лицом к камере, видно голову и плечи', cue: 'Медленно поворачивай голову влево и вправо до упора. Плечи на месте, без рывков', det: { head: 1 } },
@@ -846,6 +846,29 @@ function angle(a, b, c, W, H) {
   const d = Math.hypot(ax, ay) * Math.hypot(cx, cy); if (!d) return 180;
   return Math.acos(clamp((ax * cx + ay * cy) / d, -1, 1)) * 180 / Math.PI;
 }
+// Комплекс суставов: кроме главного угла, за повтор должны отработать вспомогательные суставы и положения тела.
+// reach — значение должно опуститься до порога, rise — подняться до порога, keep — не опускаться ниже, stay — не подниматься выше.
+// Положения считаются в длинах корпуса (плечо — таз), чтобы не зависеть от расстояния до камеры.
+const POS = (() => {
+  const v = (p) => (p.visibility == null ? 1 : p.visibility), ok = (...a) => a.every((p) => v(p) >= .4);
+  const tor = (lm, s, W, H) => Math.hypot((lm[11 + s].x - lm[23 + s].x) * W, (lm[11 + s].y - lm[23 + s].y) * H) || 1;
+  const dy = (a, b) => (lm, s, W, H) => { const A = lm[a + s], B = lm[b + s], S = lm[11 + s], Hp = lm[23 + s]; return ok(A, B, S, Hp) ? (B.y - A.y) * H / tor(lm, s, W, H) : null; }; // насколько A выше B
+  return {
+    hipOverKnee: dy(23, 25), shoulderOverWrist: dy(11, 15), wristOverHip: dy(15, 23), wristUnderKnee: dy(25, 15),
+    wristOverNose: (lm, s, W, H) => { const A = lm[15 + s], N = lm[0], S = lm[11 + s], Hp = lm[23 + s]; return ok(A, N, S, Hp) ? (N.y - A.y) * H / tor(lm, s, W, H) : null; },
+    torsoLean: (lm, s, W, H) => { const S = lm[11 + s], Hp = lm[23 + s]; return ok(S, Hp) ? Math.atan2(Math.abs(S.x - Hp.x) * W, Math.abs(S.y - Hp.y) * H) * 180 / Math.PI : null; }, // наклон корпуса от вертикали, градусы
+  };
+})();
+function alsoVal(q, lm, s, W, H) {
+  if (q.pos) return POS[q.pos](lm, s, W, H);
+  const o = q.other ? 1 - s : s, p = q.j.map((k) => lm[J[k] + o]);
+  return Math.min.apply(null, p.map((x) => (x.visibility == null ? 1 : x.visibility))) < .4 ? null : angle(p[0], p[1], p[2], W, H);
+}
+function alsoFail(d, cyc) { // какая проверка не пройдена за цикл повтора; невидимые суставы не штрафуем
+  for (let i = 0; i < d.also.length; i++) { const q = d.also[i], r = cyc[i]; if (!r) continue;
+    if ((q.reach != null && r.mn > q.reach) || (q.rise != null && r.mx < q.rise) || (q.keep != null && r.mn < q.keep) || (q.stay != null && r.mx > q.stay)) return q; }
+  return null;
+}
 function newCounter(det) { return { det, n: 0, phase: null, ema: null, ext: null, last: 0, combo: 0, held: 0, side: 0, hint: '', range: [{ mn: 999, mx: -1 }, { mn: 999, mx: -1 }], lostT: 0 }; }
 // Один кадр. lm: 33 точки позы. Возвращает {rep, gauge, hint, ok, pts}.
 function step(c, lm, W, H, now) {
@@ -893,14 +916,18 @@ function step(c, lm, W, H, now) {
   c.lostT = 0; out.pts = use.p;
   if (d.guard === 'horiz') {
     const a = lm[J.shoulder + use.s], b = lm[(d.j[2] === 'knee' ? J.knee : J.ankle) + use.s];
-    if (Math.abs(a.y - b.y) * H > Math.abs(a.x - b.x) * W * .7) { out.hint = 'Прими исходное положение лёжа, боком к камере'; c.phase = null; return out; }
+    if (Math.abs(a.y - b.y) * H > Math.abs(a.x - b.x) * W * .7) { out.hint = 'Прими исходное положение лёжа, боком к камере'; c.phase = null; c.cyc = {}; return out; }
   }
   out.ok = true;
   c.ema = c.ema == null ? use.a : c.ema * .55 + use.a * .45;
   const a = c.ema;
-  if (d.hold) { const good = a >= d.min; if (good && c.lastT) c.held += Math.min(.25, (now - c.lastT) / 1000); c.lastT = now; out.gauge = clamp((a - d.min + 20) / 20, 0, 1); if (!good) out.hint = 'Выровняй тело в линию'; out.holding = good; return out; }
+  let nowBad = null;
+  if (d.also) { const cyc = c.cyc || (c.cyc = {}); d.also.forEach((q, i) => { let v = alsoVal(q, lm, use.s, W, H); if (v == null) return;
+    const r = cyc[i] || (cyc[i] = { e: v, mn: v, mx: v }); r.e = r.e * .5 + v * .5; v = r.e; r.mn = Math.min(r.mn, v); r.mx = Math.max(r.mx, v);
+    if (!nowBad && ((q.keep != null && v < q.keep) || (q.stay != null && v > q.stay))) nowBad = q; }); }
+  if (d.hold) { let good = a >= d.min; if (good && nowBad) { good = false; out.hint = nowBad.hint; } if (good && c.lastT) c.held += Math.min(.25, (now - c.lastT) / 1000); c.lastT = now; out.gauge = clamp((a - d.min + 20) / 20, 0, 1); if (!good && !out.hint) out.hint = 'Выровняй тело в линию'; out.holding = good; return out; }
   out.gauge = d.on === 'hi' ? clamp((d.hi - a) / (d.hi - d.lo), 0, 1) : clamp((d.hi - a) / (d.hi - d.lo), 0, 1);
-  const fire = () => { if (now - c.last < 350) return; c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; out.rep = true; };
+  const fire = () => { if (now - c.last < 350) return; const bad = d.also ? alsoFail(d, c.cyc) : null; c.cyc = {}; if (bad) { out.hint = bad.hint; out.miss = true; return; } c.combo = now - c.last < 4500 ? c.combo + 1 : 1; c.last = now; c.n++; out.rep = true; };
   if (d.on === 'hi') {
     c.ext = c.ext == null ? a : Math.min(c.ext, a);
     if (a < d.lo) c.phase = 'lo';
@@ -908,7 +935,7 @@ function step(c, lm, W, H, now) {
       let top = true;
       if (d.top === 'wristUp') top = lm[J.wrist + use.s].y < lm[J.shoulder + use.s].y;
       if (c.phase === 'lo' && top) fire();
-      else if (c.phase !== 'lo' && d.shallow && c.ext < d.hi - (d.hi - d.lo) * .5) out.hint = d.shallow;
+      else if (c.phase !== 'lo' && d.shallow && c.ext < d.hi - (d.hi - d.lo) * .5) { out.hint = d.shallow; out.miss = true; }
       if (top || c.phase !== 'lo') { c.phase = 'hi'; c.ext = null; }
     }
   } else {
@@ -1144,8 +1171,9 @@ function go() { if (!run) return; clearInterval(run.cd); hidePanel(); run.counti
 function onStep(res) {
   const it = cur(), ex = EX[it.ex], c = run.c;
   $('#camGauge').style.width = Math.round(res.gauge * 100) + '%';
-  setHint(res.hint, !res.ok);
-  if (res.rep) onRep();
+  if (res.miss) { run.missHint = res.hint; run.missT = Date.now(); } // подсказка, почему повтор не засчитан, держится пару секунд
+  setHint(res.hint || (run.missT && Date.now() - run.missT < 2500 ? run.missHint : ''), !res.ok);
+  if (res.rep) { run.missT = 0; onRep(); }
   if (ex.hold && c.det) { const sec = Math.floor(c.held); if (sec !== run.shown) { run.shown = sec; holdTick(sec); } }
 }
 function addXp(base) { const g = base * kbMul(cur().ex) * (1 + Math.min(run.c.combo, 25) / 50) * (1 + streakPct() / 100); run.setXp += g; $('#camXp').textContent = '+' + Math.round(run.setXp) + ' XP'; }
