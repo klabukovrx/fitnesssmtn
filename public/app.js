@@ -347,7 +347,7 @@ function codex() {
 function viewToday() {
   const p = S.profile, prog = buildProgram(p), w = prog.week[wdIdx()], d = today(), b = boss(), qs = quests();
   const io = lvlInfo(branchXp('out'), 20), ii = lvlInfo(branchXp('in'), 20);
-  return ownerBar() + duelBar() + hud() + streakCard() + mornCard() +
+  return ownerBar() + duelBar() + hud() + streakCard() + mornCard() + kbCard() +
     '<div class="card contract"><h2 class="c-title">' + esc(w.name) + ' <span class="c-count">[' + (d.done ? w.items.length : w.items.filter((it) => (d.reps[it.ex] || 0) >= it.n).length) + '/' + w.items.length + ']</span></h2>' +
     '<span class="stripe-tag">' + (d.done ? 'Выполнен' : w.rest ? 'День отдыха' : prog.deload ? 'Разгрузка' : 'Приоритетный') + '</span>' +
     '<canvas class="banner-art" data-banner="' + w.items.map((it) => it.ex).join(',') + '" data-tone="' + (w.rest ? 'cyan' : 'red') + '" role="img" aria-label="Иллюстрация контракта"></canvas>' +
